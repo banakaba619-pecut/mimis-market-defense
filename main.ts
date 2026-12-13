@@ -1,4 +1,7 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
+// Mimi's Market Defense — bright morning-market turn-based tactics (Node 22, stdlib only).
+// Mimi the cat captain and six market classes defend the stalls across 12 mornings:
+// SAMBAL HEAT chain bursts, exact damage previews, facing/flank, cover, roofs and carts.
+// This entrypoint hands the game in: it is this directory's
 // game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
 // modules, no library and no network request), and the program hands it in. It copies game/ and
 // screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
