@@ -1,0 +1,46 @@
+# Mimi's Market Defense
+
+[![make.fun · best-turn-based-tactics-game-20261213-1600](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600?utm_source=github&utm_medium=readme&utm_campaign=best-turn-based-tactics-game-20261213-1600)
+[![rank](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600/banakaba619-pecut/mimis-market-defense/rank.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-turn-based-tactics-game-20261213-1600)
+[![reward](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600/banakaba619-pecut/mimis-market-defense/reward.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600?utm_source=github&utm_medium=readme&utm_campaign=best-turn-based-tactics-game-20261213-1600)
+
+Mimi the orange tabby captain and her market squad defend the stalls of a
+bright Indonesian morning market from rats, crows, monkeys, boars and snakes —
+12 mornings (05:40 → 11:30) ending with RAJA TIKUS, King of Rats.
+
+## How to play
+
+- **Turn order** — initiative strip on top; speed decides who acts. Blue tiles
+  are move range, red dashed tiles are attack range (overlay never hides the board).
+- **Damage preview** — click a pest to see the exact math before striking:
+  base + flank/back + stall/crate cover + roof elevation + chain = total, with
+  hit % and the named miss reason. Click again to attack.
+- **SAMBAL HEAT → CHAIN BURST** — allies standing beside the attacker add
+  +2 dmg each and +1 Heat per chain. At 6+ Heat, spend it on a Sambal Burst
+  that burns every pest within 2 tiles of a target.
+- **6 classes** — Mimi Captain Cat (Rally heal), Sari Chili Thrower (Sambal
+  Bomb AoE), Bimo Broom Sweeper (push), Nenek Basket Guard (shield),
+  Pak Dedi Fishmonger (slow), Kiki Kid Slinger (double shot).
+- **Terrain** — stall = cover + blocks shots, crates = cover, roof = +1 range
+  and +15% hit, sambal spill = hazard, cart = pushable blocker, spice sacks
+  = +morale, drain = slow. Facing matters: flank +2, back +3.
+- **Forecast** — intent bubbles above every pest show its plan (attack whom,
+  for how much, or smash a stall). Defend maps: lose 2 stalls and you lose.
+- **Campaign** — 12 named mornings, stars, gold, 8 gear items in the shop,
+  a market ledger, morale + freshness meters, 3 difficulties
+  (SANTAI / NORMAL / PASAR PRO), deterministic `?seed=`, procedural WebAudio.
+
+Keys: click move/attack · Arrows/WASD + ENTER · SPACE end turn ·
+1 attack · 2 ability · 3 burst · H help · P pause · M mute. Zero network requests.
+
+## Run locally
+
+```sh
+node serve.ts        # then open http://localhost:8080
+mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts   # build the dossier like the grader
+```
+
+Source layout: `game/src/data.js` (6 classes, 6 pest types, 12 maps, 8 gear),
+`engine.js` (grid, BFS movement, forecast math, chain burst, foe AI, intents),
+`art.js` (unit silhouettes + terrain), `audio.js` (procedural WebAudio),
+`rng.js` (seeded RNG), `main.js` (screens, HUD, input, screenshot setups).
