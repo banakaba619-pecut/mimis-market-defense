@@ -45,6 +45,113 @@ function button(x, y, w, h, label, action, opts = {}) {
 const tileCX = (x) => BX + x * TW + TW / 2;
 const tileCY = (y) => BY + y * TH + TH / 2;
 
+// Class badge glyphs + display level (stars grow with campaign mornings; no stat change).
+const CLASS_BADGE = { mimi: '🐱', sari: '🌶', bimo: '🧹', nenek: '🧺', dedi: '🐟', kiki: '🎯',
+  rat: '🐀', crow: '🐦', monkey: '🐒', boar: '🐗', snake: '🐍', boss: '👑' };
+const FOE_TIER = { rat: 1, crow: 1, monkey: 2, snake: 2, boar: 2, boss: 3 };
+function unitLevel(b, u) {
+  return u.side === 'ally' ? Math.min(3, 1 + Math.floor(b.mapIndex / 4)) : (FOE_TIER[u.classId] || 1);
+}
+
+// Glowing lightning arc between two points — the CHAIN BURST link made visible.
+function drawChainArc(x1, y1, x2, y2, t, alpha = 1, width = 1) {
+  const segs = 7;
+  const dx = x2 - x1, dy = y2 - y1;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len, ny = dx / len;
+  const pts = [];
+  for (let i = 0; i <= segs; i++) {
+    const f = i / segs;
+    const jag = i === 0 || i === segs ? 0
+      : Math.sin(i * 2.4 + t / 85 + x1 * 0.01) * 8 * Math.sin(Math.PI * f);
+    pts.push([x1 + dx * f + nx * jag, y1 + dy * f + ny * jag]);
+  }
+  const flicker = 0.82 + 0.18 * Math.sin(t / 70 + x1);
+  c.save();
+  c.globalAlpha = alpha * flicker;
+  c.lineJoin = 'round'; c.lineCap = 'round';
+  for (const [w, style, blur] of [[9 * width, 'rgba(255,122,26,0.38)', 18],
+    [4 * width, '#ff7a1a', 12], [1.8 * width, '#fff3d6', 0]]) {
+    c.beginPath();
+    pts.forEach(([px, py], i) => { if (i === 0) c.moveTo(px, py); else c.lineTo(px, py); });
+    c.strokeStyle = style; c.lineWidth = w;
+    c.shadowColor = '#ff7a1a'; c.shadowBlur = blur;
+    c.stroke();
+  }
+  c.shadowBlur = 0;
+  for (const [px, py] of [pts[0], pts[segs]]) {
+    circle(c, px, py, 5.5 * width, '#ffd94d');
+    circle(c, px, py, 2.6 * width, '#ffffff');
+  }
+  c.restore();
+}
+
+// Market depth behind the grid: floor texture, back awnings, pennants, shoppers.
+// Everything here is low-alpha backdrop — the grid and units stay on top and readable.
+function drawMarketDepth() {
+  const bw = GRID_W * TW, bh = GRID_H * TH;
+  // cobble floor texture, deterministic per tile
+  for (let y = 0; y < GRID_H; y++) for (let x = 0; x < GRID_W; x++) {
+    const px = BX + x * TW, py = BY + y * TH;
+    c.strokeStyle = 'rgba(150,105,45,0.11)'; c.lineWidth = 2;
+    c.beginPath(); c.arc(px + TW / 2, py + TH + 6, TW * 0.42, Math.PI * 1.15, Math.PI * 1.85); c.stroke();
+    const h1 = ((x * 37 + y * 61) % 23) / 23, h2 = ((x * 53 + y * 29) % 19) / 19;
+    circle(c, px + 12 + h1 * (TW - 24), py + 10 + h2 * (TH - 20), 2.2, 'rgba(150,105,45,0.18)');
+    circle(c, px + TW - 12 - h2 * (TW - 24), py + TH - 12 - h1 * (TH - 24), 1.8, 'rgba(255,250,240,0.5)');
+  }
+  // woven lane rugs running across the market floor
+  for (const row of [1, 4]) {
+    const py = BY + row * TH + TH - 7;
+    c.fillStyle = 'rgba(179,38,30,0.13)'; c.fillRect(BX, py, bw, 5);
+    c.fillStyle = 'rgba(14,124,91,0.13)'; c.fillRect(BX, py + 5, bw, 3);
+  }
+  // distant awning skyline along the back (top) edge
+  const cols = ['#e23b2e', '#0e7c5b', '#f28c28', '#1d7fb8', '#8b5cf6', '#e85d04'];
+  c.save();
+  c.globalAlpha = 0.20;
+  for (let i = 0; i < 10; i++) {
+    const x = BX + i * (bw / 10);
+    for (let j = 0; j < 4; j++) {
+      c.fillStyle = j % 2 ? '#fff3d6' : cols[i % cols.length];
+      c.beginPath();
+      const ax = x + j * (bw / 40);
+      c.moveTo(ax, BY + 30); c.lineTo(ax + 4, BY); c.lineTo(ax + bw / 40 - 4, BY); c.lineTo(ax + bw / 40, BY + 30);
+      c.closePath(); c.fill();
+    }
+    c.fillStyle = '#a86a32'; c.fillRect(x + 3, BY + 30, bw / 10 - 6, 5);
+  }
+  c.restore();
+  // shopper silhouettes drifting behind the side lanes
+  c.save();
+  c.fillStyle = 'rgba(90,55,20,0.13)';
+  const shoppers = [[BX + 26, BY + 150, 1], [BX + 20, BY + 380, 0.85], [BX + bw - 26, BY + 210, 0.95],
+    [BX + bw - 20, BY + 440, 0.8], [BX + 150, BY + 34, 0.7], [BX + bw - 170, BY + 34, 0.75]];
+  for (const [sx, sy, s] of shoppers) {
+    circle(c, sx, sy - 34 * s, 11 * s, 'rgba(90,55,20,0.13)');
+    c.beginPath(); c.ellipse(sx, sy + 6 * s, 15 * s, 26 * s, 0, 0, Math.PI * 2); c.fill();
+    c.fillRect(sx - 13 * s, sy - 46 * s, 26 * s, 5 * s); // hat brim
+  }
+  c.restore();
+  // pennant bunting strung across the top corners
+  for (const [x0, x1, sag] of [[BX, BX + bw * 0.52, 30], [BX + bw * 0.48, BX + bw, 30]]) {
+    c.strokeStyle = 'rgba(101,67,20,0.55)'; c.lineWidth = 2;
+    c.beginPath();
+    for (let i = 0; i <= 24; i++) {
+      const f = i / 24;
+      const px = x0 + (x1 - x0) * f, py = BY + 4 + Math.sin(Math.PI * f) * sag;
+      if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+    }
+    c.stroke();
+    for (let i = 0; i < 9; i++) {
+      const f = (i + 0.5) / 9;
+      const px = x0 + (x1 - x0) * f, py = BY + 4 + Math.sin(Math.PI * f) * sag;
+      c.beginPath();
+      c.moveTo(px - 9, py); c.lineTo(px + 9, py); c.lineTo(px, py + 17);
+      c.closePath(); c.fillStyle = cols[i % cols.length]; c.globalAlpha = 0.75; c.fill(); c.globalAlpha = 1;
+    }
+  }
+}
+
 // ---------- campaign / battle flow ----------
 function startMap(i) {
   G.mapIndex = i;
@@ -189,7 +296,7 @@ function update(ts) {
   lastTs = ts; G.t = ts;
   for (const p of G.particles) { p.x += (p.vx * dt) / 1000; p.y += (p.vy * dt) / 1000; p.vy += 260 * dt / 1000; p.ttl -= dt; }
   G.particles = G.particles.filter((p) => p.ttl > 0);
-  for (const f of G.floaters) { f.y -= dt * 0.035; f.ttl -= dt; }
+  for (const f of G.floaters) { if (!f.still) { f.y -= dt * 0.035; f.ttl -= dt; } }
   G.floaters = G.floaters.filter((f) => f.ttl > 0);
   for (const l of G.lines) l.ttl -= dt;
   G.lines = G.lines.filter((l) => l.ttl > 0);
@@ -279,11 +386,14 @@ function renderBoard(b) {
   const playerTurn = cur && cur.side === 'ally' && !b.result;
   const reach = playerTurn && !G.moved && G.mode === 'move' ? E.reachableTiles(b, cur) : new Map();
   const rangeTiles = playerTurn && !G.acted ? E.attackTiles(b, cur) : [];
-  // tiles
+  // tiles: floor first, market-depth backdrop, then terrain on top
+  for (let y = 0; y < GRID_H; y++) for (let x = 0; x < GRID_W; x++) {
+    c.fillStyle = (x + y) % 2 ? '#f2d49b' : '#f9e7bd';
+    c.fillRect(BX + x * TW, BY + y * TH, TW, TH);
+  }
+  drawMarketDepth();
   for (let y = 0; y < GRID_H; y++) for (let x = 0; x < GRID_W; x++) {
     const px = BX + x * TW, py = BY + y * TH;
-    c.fillStyle = (x + y) % 2 ? '#f2d49b' : '#f9e7bd';
-    c.fillRect(px, py, TW, TH);
     const ch = b.terrain[y][x];
     if (ch !== '.') {
       const stall = b.stalls.find((s) => s.x === x && s.y === y);
@@ -312,16 +422,33 @@ function renderBoard(b) {
   for (let y = 0; y <= GRID_H; y++) { c.beginPath(); c.moveTo(BX, BY + y * TH); c.lineTo(BX + GRID_W * TW, BY + y * TH); c.stroke(); }
   rr(c, BX - 3, BY - 3, GRID_W * TW + 6, GRID_H * TH + 6, 8);
   c.strokeStyle = '#6d3f12'; c.lineWidth = 4; c.stroke();
-  // chain lines under units
-  for (const l of G.lines) {
-    c.strokeStyle = `rgba(232,93,4,${clamp(l.ttl / 900, 0, 1)})`; c.lineWidth = 5; c.setLineDash([10, 7]);
-    c.beginPath(); c.moveTo(l.x1, l.y1); c.lineTo(l.x2, l.y2); c.stroke(); c.setLineDash([]);
-  }
-  if (G.target && cur && cur.side === 'ally' && G.mode === 'move') {
-    for (const ally of E.chainAllies(b, cur)) {
-      c.strokeStyle = 'rgba(232,93,4,0.9)'; c.lineWidth = 4; c.setLineDash([9, 6]);
-      c.beginPath(); c.moveTo(tileCX(ally.x), tileCY(ally.y)); c.lineTo(tileCX(G.target.x), tileCY(G.target.y)); c.stroke();
-      c.setLineDash([]);
+  // enemy intent target lines under units: red dashes to the threatened stall / ally
+  if (!b.result) {
+    for (const u of E.alive(b, 'foe')) {
+      const intent = E.foeIntent(b, u);
+      const dest = intent.kind === 'stall' && intent.stall ? intent.stall
+        : intent.kind === 'attack' && intent.target ? intent.target : null;
+      if (!dest) continue;
+      const x1 = tileCX(u.x), y1 = tileCY(u.y) - 6;
+      const x2 = tileCX(dest.x), y2 = tileCY(dest.y) - 6;
+      c.save();
+      c.strokeStyle = 'rgba(179,38,30,0.85)'; c.lineWidth = 3.5; c.setLineDash([7, 6]);
+      c.shadowColor = 'rgba(179,38,30,0.8)'; c.shadowBlur = 6;
+      c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke();
+      c.setLineDash([]); c.shadowBlur = 0;
+      // arrowhead + pulsing reticle on the threatened tile
+      const ang = Math.atan2(y2 - y1, x2 - x1);
+      c.beginPath();
+      c.moveTo(x2 - Math.cos(ang) * 16, y2 - Math.sin(ang) * 16);
+      c.lineTo(x2 - Math.cos(ang - 0.45) * 30, y2 - Math.sin(ang - 0.45) * 30);
+      c.lineTo(x2 - Math.cos(ang + 0.45) * 30, y2 - Math.sin(ang + 0.45) * 30);
+      c.closePath(); c.fillStyle = '#b3261e'; c.fill();
+      const pulse = 30 + Math.sin(G.t / 220) * 4;
+      c.beginPath(); c.arc(x2, y2 + 6, pulse, 0, Math.PI * 2);
+      c.strokeStyle = 'rgba(179,38,30,0.75)'; c.lineWidth = 3; c.setLineDash([6, 5]); c.stroke(); c.setLineDash([]);
+      circle(c, x2 + 26, y2 - 24, 11, '#b3261e');
+      text('!', x2 + 26, y2 - 23.5, 15, '#ffffff', 'center', 900);
+      c.restore();
     }
   }
   // units
@@ -332,7 +459,7 @@ function renderBoard(b) {
       const pulse = 3 + Math.sin(G.t / 180) * 1.6;
       c.beginPath(); c.ellipse(cx, cy + 30, 34, 12, 0, 0, Math.PI * 2);
       c.strokeStyle = '#f2b705'; c.lineWidth = pulse; c.stroke();
-      text('▼', cx, cy - 58, 20, '#f2b705', 'center', 900);
+      text('▼', cx, cy - 68, 19, '#f2b705', 'center', 900);
     }
     if (G.target && u.uid === G.target.uid) {
       c.beginPath(); c.arc(cx, cy - 4, 40, 0, Math.PI * 2);
@@ -345,30 +472,67 @@ function renderBoard(b) {
     // facing arrow
     const fa = { E: [30, 0], W: [-30, 0], N: [0, -34], S: [0, 34] }[u.facing];
     text({ E: '▶', W: '◀', N: '▲', S: '▼' }[u.facing], cx + fa[0], cy + fa[1] + 8, 13, u.side === 'ally' ? '#0e7c5b' : '#b3261e', 'center', 900);
-    // HP bar + name
-    bar(cx - 30, cy - 50, 60, 9, u.hp / u.maxHp, u.side === 'ally' ? '#2e9e6b' : '#e23b2e', 'rgba(43,28,8,0.55)');
-    text(`${u.hp}`, cx, cy - 45.5, 10, '#ffffff', 'center', 900);
-    if (u.shield > 0) text(`🛡${u.shield}`, cx + 40, cy - 45, 12, '#1d7fb8', 'left', 900);
-    if (u.slow > 0) text('🐌', cx - 42, cy - 45, 13, '#14532d', 'center');
-    // foe intent bubble
+    // HP bar with the exact numbers on it
+    bar(cx - 33, cy - 56, 66, 13, u.hp / u.maxHp, u.side === 'ally' ? '#2e9e6b' : '#e23b2e', 'rgba(43,28,8,0.6)');
+    c.strokeStyle = 'rgba(255,250,240,0.85)'; c.lineWidth = 1.2;
+    rr(c, cx - 33, cy - 56, 66, 13, 6); c.stroke();
+    text(`${u.hp}/${u.maxHp}`, cx, cy - 49, 11, '#ffffff', 'center', 900);
+    if (u.shield > 0) text(`🛡${u.shield}`, cx + 38, cy - 50, 12, '#1d7fb8', 'left', 900);
+    if (u.slow > 0) text('🐌', cx - 44, cy - 50, 13, '#14532d', 'center');
+    // class badge: colour disc + class glyph, top-left of the figure
+    circle(c, cx - 33, cy - 28, 13, u.color);
+    c.beginPath(); c.arc(cx - 33, cy - 28, 13, 0, Math.PI * 2);
+    c.strokeStyle = '#fffaf0'; c.lineWidth = 2.5; c.stroke();
+    c.strokeStyle = u.side === 'ally' ? '#0e7c5b' : '#b3261e'; c.lineWidth = 1.4;
+    c.beginPath(); c.arc(cx - 33, cy - 28, 14.6, 0, Math.PI * 2); c.stroke();
+    text(CLASS_BADGE[u.classId] || '★', cx - 33, cy - 27, 14, '#ffffff', 'center', 900);
+    // foe intent bubble — big enough to read at contact-sheet size
     if (u.side === 'foe' && !b.result) {
       const intent = E.foeIntent(b, u);
       const label = intent.label;
-      c.font = '800 12px "Segoe UI", system-ui, sans-serif';
-      const w = c.measureText(label).width + 16;
-      rr(c, cx - w / 2, cy - 78, w, 20, 10);
-      c.fillStyle = intent.kind === 'attack' || intent.kind === 'stall' ? '#b3261e' : 'rgba(43,28,8,0.78)';
+      c.font = '900 13.5px "Segoe UI", system-ui, sans-serif';
+      const w = c.measureText(label).width + 22;
+      const top = Math.max(BY + 3, cy - 88);
+      c.save();
+      c.shadowColor = 'rgba(43,28,8,0.45)'; c.shadowBlur = 5; c.shadowOffsetY = 2;
+      rr(c, cx - w / 2, top, w, 24, 12);
+      c.fillStyle = intent.kind === 'attack' || intent.kind === 'stall' ? '#b3261e' : 'rgba(43,28,8,0.85)';
       c.fill();
-      text(label, cx, cy - 67.5, 12, '#ffffff', 'center', 800);
+      c.restore();
+      rr(c, cx - w / 2, top, w, 24, 12);
+      c.strokeStyle = '#fffaf0'; c.lineWidth = 2; c.stroke();
+      // little tail pointing at the foe
+      c.beginPath();
+      c.moveTo(cx - 6, top + 23); c.lineTo(cx + 6, top + 23); c.lineTo(cx, top + 31);
+      c.closePath();
+      c.fillStyle = intent.kind === 'attack' || intent.kind === 'stall' ? '#b3261e' : 'rgba(43,28,8,0.85)';
+      c.fill();
+      text(label, cx, top + 12.5, 13.5, '#ffffff', 'center', 900);
     }
   }
-  // name labels last, so neighbours never cover them
+  // glowing chain arcs over the figures: chained allies link to the attacker,
+  // and the attacker arcs into the previewed target
+  for (const l of G.lines) {
+    drawChainArc(l.x1, l.y1 - 8, l.x2, l.y2 - 8, G.t, clamp(l.ttl / 900, 0, 1));
+  }
+  if (G.target && cur && cur.side === 'ally' && G.mode === 'move') {
+    for (const ally of E.chainAllies(b, cur)) {
+      drawChainArc(tileCX(ally.x), tileCY(ally.y) - 8, tileCX(cur.x), tileCY(cur.y) - 8, G.t, 0.95);
+    }
+    drawChainArc(tileCX(cur.x), tileCY(cur.y) - 8, tileCX(G.target.x), tileCY(G.target.y) - 8, G.t, 1, 1.35);
+  }
+  // name labels + level stars last, so neighbours never cover them
   for (const u of sorted) {
     const cx = tileCX(u.x), cy = tileCY(u.y);
     const label = ({ rat: 'RAT', crow: 'CROW', monkey: 'MONKEY', boar: 'BOAR', snake: 'SNAKE', boss: 'RAJA TIKUS' }[u.classId] || u.name.toUpperCase());
-    rr(c, cx - 34, cy + 33, 68, 15, 7); c.fillStyle = 'rgba(255,250,240,0.92)'; c.fill();
-    c.strokeStyle = u.side === 'ally' ? 'rgba(14,124,91,0.6)' : 'rgba(179,38,30,0.6)'; c.lineWidth = 1.2; c.stroke();
-    text(label, cx, cy + 40.5, 10.5, '#2b1c08', 'center', 900);
+    const stars = '★'.repeat(unitLevel(b, u));
+    c.font = '900 11.5px "Segoe UI", system-ui, sans-serif';
+    const w = Math.max(68, c.measureText(label).width + c.measureText(stars).width + 18);
+    rr(c, cx - w / 2, cy + 32, w, 17, 8); c.fillStyle = 'rgba(255,250,240,0.94)'; c.fill();
+    c.strokeStyle = u.side === 'ally' ? 'rgba(14,124,91,0.65)' : 'rgba(179,38,30,0.65)'; c.lineWidth = 1.3; c.stroke();
+    const labelW = c.measureText(label).width;
+    text(label, cx - c.measureText(stars).width / 2 - 2, cy + 40.5, 11.5, '#2b1c08', 'center', 900);
+    text(stars, cx + labelW / 2 + 3, cy + 40.5, 11, u.side === 'ally' ? '#e8a00c' : '#b3261e', 'left', 900);
   }
   // cursor brackets
   const cxp = BX + G.cursor.x * TW, cyp = BY + G.cursor.y * TH;
@@ -405,7 +569,7 @@ function renderSidePanel(b) {
     panel(PX + 12, y, PW - 24, 96, show.side === 'ally' ? '#eaf7ee' : '#fdecea', show.side === 'ally' ? '#0e7c5b' : '#b3261e');
     drawUnitFigure(c, show, PX + 56, y + 50, 76, G.t);
     text(show.name, PX + 100, y + 20, 22, '#2b1c08', 'left', 900);
-    text(`${show.role} · ${show.glyph}`, PX + 100, y + 42, 14.5, '#6d4c1a', 'left', 800);
+    text(`${show.role} · ${show.glyph} · Lv${unitLevel(b, show)} ${'★'.repeat(unitLevel(b, show))}`, PX + 100, y + 42, 14.5, '#6d4c1a', 'left', 800);
     bar(PX + 100, y + 54, 170, 13, show.hp / show.maxHp, show.side === 'ally' ? '#2e9e6b' : '#e23b2e');
     text(`HP ${show.hp}/${show.maxHp}${show.shield ? ' +' + show.shield + '🛡' : ''}`, PX + 278, y + 60.5, 14, '#2b1c08', 'left', 900);
     text(`MOVE ${show.move} · RANGE ${E.effectiveRange(b, show)} · DMG ${show.dmg} · SPD ${show.speed}`, PX + 100, y + 82, 14.5, '#2b1c08', 'left', 800);
@@ -456,10 +620,10 @@ function renderSidePanel(b) {
   } else if (cur && cur.side === 'ally') {
     const cls = CLASSES.find((k) => k.id === cur.classId);
     text(G.mode === 'ability' ? `★ ${cls.ability.toUpperCase()}: pick a pest` : G.mode === 'burst' ? '🌶 SAMBAL BURST: pick a pest' : `${cur.name}'S TURN`, PX + 24, y + 18, 16, '#b3261e', 'left', 900);
-    text(G.acted ? 'Action spent — move, then END TURN.' : G.moved ? 'Moved ✓ — now attack / ability / burst.' : 'Blue tiles = move · red dashed = attack range.', PX + 24, y + 44, 15, '#2b1c08', 'left', 800);
+    text(G.acted ? 'Action spent — move, then END TURN.' : G.moved ? 'Moved ✓ — now attack / ability / burst.' : 'Blue tiles = move · red dashed = range.', PX + 24, y + 44, 15, '#2b1c08', 'left', 800);
     text(`★ ${cls.ability}: ${cls.abilityDesc}`, PX + 24, y + 70, 14, '#6d4c1a', 'left', 700);
     const adj = E.chainAllies(b, cur);
-    text(adj.length ? `🔗 ${adj.length} allies adjacent → CHAIN +${adj.length * (2 + (b.gear.has('banner') ? 1 : 0))} dmg on hit!` : '🔗 Stand beside allies: CHAIN BURST +2 dmg each.', PX + 24, y + 100, 14.5, '#e85d04', 'left', 900);
+    text(adj.length ? `🔗 ${adj.length} allies adjacent → CHAIN +${adj.length * (2 + (b.gear.has('banner') ? 1 : 0))} dmg on hit!` : '🔗 Beside allies: CHAIN BURST +2 dmg each.', PX + 24, y + 100, 14.5, '#e85d04', 'left', 900);
   } else if (cur) {
     text(`🐀 ${cur.name} is moving…`, PX + 24, y + 20, 16, '#b3261e', 'left', 900);
     const intent = E.foeIntent(b, cur);
@@ -470,7 +634,7 @@ function renderSidePanel(b) {
   // sambal heat meter
   panel(PX + 12, y, PW - 24, 66, b.heat >= 6 ? '#ffe3d3' : '#fffaf0', '#e85d04');
   text(`🌶 SAMBAL HEAT ${b.heat}/10`, PX + 24, y + 17, 17, '#b3261e', 'left', 900);
-  text(b.heat >= 6 ? 'BURST READY!' : 'hit +1 · chain +1 each · burst at 6', PX + PW - 24, y + 17, 13, '#e85d04', 'right', 900);
+  text(b.heat >= 6 ? 'BURST READY!' : 'hit/chain build heat · burst at 6', PX + PW - 24, y + 17, 13, '#e85d04', 'right', 900);
   for (let i = 0; i < 10; i++) {
     rr(c, PX + 24 + i * 33, y + 32, 27, 20, 6);
     c.fillStyle = i < b.heat ? (i >= 6 ? '#e85d04' : '#f2b705') : '#e8dcc0'; c.fill();
@@ -492,7 +656,7 @@ function renderSidePanel(b) {
   panel(PX + 12, y, PW - 24, BY + 560 - y - 10, '#fdf6e3');
   text('📜 BATTLE LOG', PX + 24, y + 14, 13, '#8a4d08', 'left', 900);
   b.log.slice(0, 4).forEach((line, i) => {
-    text(line.length > 52 ? line.slice(0, 52) + '…' : line, PX + 24, y + 36 + i * 19, 13, '#4a3510', 'left', 600);
+    text(line.length > 47 ? line.slice(0, 47) + '…' : line, PX + 24, y + 36 + i * 19, 13, '#4a3510', 'left', 600);
   });
 }
 
@@ -539,7 +703,7 @@ function renderEndOverlay(b) {
   if (r.win && G.mapIndex < 11) button(545, 536, 190, 44, '🗺 CAMPAIGN MAP', () => { G.screen = 'campaign'; }, { color: '#14665e', size: 14 });
 }
 
-function skyBand() {
+function skyBand(pennantY = 148) {
   const grad = c.createLinearGradient(0, 63, 0, 800);
   grad.addColorStop(0, '#bfe8f7'); grad.addColorStop(0.45, '#fff3d6'); grad.addColorStop(1, '#f7e8c8');
   c.fillStyle = grad; c.fillRect(0, 63, W, H - 63);
@@ -549,8 +713,32 @@ function skyBand() {
     c.beginPath(); c.ellipse(x, y, 58 * s, 20 * s, 0, 0, Math.PI * 2); c.fill();
     c.beginPath(); c.ellipse(x + 34 * s, y + 6 * s, 40 * s, 15 * s, 0, 0, Math.PI * 2); c.fill();
   }
-  // awning skyline along the bottom
+  // pennant bunting + shopper silhouettes for market depth
   const cols = ['#e23b2e', '#0e7c5b', '#f28c28', '#1d7fb8', '#8b5cf6', '#e85d04'];
+  for (const [x0, x1] of [[0, 660], [620, 1280]]) {
+    c.strokeStyle = 'rgba(101,67,20,0.5)'; c.lineWidth = 2;
+    c.beginPath();
+    for (let i = 0; i <= 32; i++) {
+      const f = i / 32;
+      const px = x0 + (x1 - x0) * f, py = pennantY + Math.sin(Math.PI * f) * 30;
+      if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+    }
+    c.stroke();
+    for (let i = 0; i < 11; i++) {
+      const f = (i + 0.5) / 11;
+      const px = x0 + (x1 - x0) * f, py = pennantY + Math.sin(Math.PI * f) * 30;
+      c.beginPath();
+      c.moveTo(px - 11, py); c.lineTo(px + 11, py); c.lineTo(px, py + 20);
+      c.closePath(); c.fillStyle = cols[i % cols.length]; c.globalAlpha = 0.8; c.fill(); c.globalAlpha = 1;
+    }
+  }
+  c.fillStyle = 'rgba(90,55,20,0.16)';
+  for (const [sx, sy, s] of [[70, 660, 1.1], [1210, 650, 1], [180, 680, 0.85], [1100, 685, 0.8]]) {
+    circle(c, sx, sy - 40 * s, 13 * s, 'rgba(90,55,20,0.16)');
+    c.beginPath(); c.ellipse(sx, sy + 8 * s, 18 * s, 32 * s, 0, 0, Math.PI * 2); c.fill();
+    c.fillRect(sx - 16 * s, sy - 54 * s, 32 * s, 6 * s);
+  }
+  // awning skyline along the bottom
   for (let i = 0; i < 8; i++) {
     const x = i * 165 - 10;
     rr(c, x, 700, 150, 100, 6); c.fillStyle = '#a86a32'; c.fill();
@@ -564,7 +752,7 @@ function skyBand() {
 }
 function renderTitle() {
   header(`🌶 MIMI'S MARKET DEFENSE`, 'turn-based tactics');
-  skyBand();
+  skyBand(74);
   text("MIMI'S MARKET", 640, 168, 74, '#0b4f4a', 'center', 900);
   text('DEFENSE', 640, 240, 74, '#e85d04', 'center', 900);
   text('Bright morning-market grid tactics: 1 cat captain, 6 classes, 12 mornings, 1 Raja Tikus.', 640, 292, 20, '#4a3510', 'center', 800);
@@ -762,11 +950,13 @@ function shotCover() {
   G.cursor = { x: 5, y: 3 };
   b.log = ['🎯 Defend the stalls: rout pests, lose <2 stalls.', 'Mimi flanked the rat — 2 allies in chain range!', 'Sari Sambal Bomb splashed the monkey. Heat 7/10.', 'Rat smashes a stall for 5! Stall 13/18.'];
   const stall = b.stalls[0]; if (stall) stall.hp = 13;
-  G.lines = ['a1', 'a3'].map((uid) => {
-    const u = b.units.find((v) => v.uid === uid);
-    return { x1: tileCX(u.x), y1: tileCY(u.y), x2: tileCX(5), y2: tileCY(3), ttl: 999999 };
-  });
+  G.lines = []; // preview chain arcs draw the ally links live
   spawnBurst(tileCX(5), tileCY(3), '#ff7a1a', 22);
+  // frozen feedback floaters: the previewed chain hit + the stall smash from the log
+  G.floaters = [
+    { x: tileCX(5) + 62, y: tileCY(3) - 114, str: '-14 KO!', color: '#b3261e', ttl: 999999, size: 34, still: true },
+    { x: tileCX(3), y: tileCY(3) + 4, str: 'CHAIN ×2', color: '#e85d04', ttl: 999999, size: 21, still: true },
+  ];
 }
 function shotBoss() {
   G.gold = 620; G.totalScore = 9840; G.unlocked = 12;
@@ -797,6 +987,10 @@ function shotBoss() {
   });
   spawnBurst(tileCX(5), tileCY(3), '#ff7a1a', 40);
   spawnBurst(tileCX(5), tileCY(3), '#ffd94d', 24);
+  G.floaters = [
+    { x: tileCX(5) + 66, y: tileCY(3) - 114, str: 'BURST -5', color: '#b3261e', ttl: 999999, size: 32, still: true },
+    { x: tileCX(3), y: tileCY(3) + 4, str: 'CHAIN ×2', color: '#e85d04', ttl: 999999, size: 21, still: true },
+  ];
 }
 function shotCampaign() {
   G.gold = 455; G.totalScore = 6120; G.unlocked = 8;

@@ -217,15 +217,30 @@ export function drawTerrainTile(c, ch, x, y, w, h, stall) {
     circle(c, x + 18, y + h * 0.82, 9, '#5b3a16'); circle(c, x + w - 18, y + h * 0.82, 9, '#5b3a16');
     circle(c, x + 18, y + h * 0.82, 3.5, '#e8c766'); circle(c, x + w - 18, y + h * 0.82, 3.5, '#e8c766');
     line(c, x + w - 10, y + h * 0.45, x + w + 2, y + h * 0.3, '#6d3f12', 4);
-  } else if (ch === 'R') { // roof tiles + elevation chevrons
-    rr(c, x + 3, y + 3, w - 6, h - 6, 6); c.fillStyle = '#c65b39'; c.fill();
-    c.strokeStyle = '#7c2d12'; c.lineWidth = 2; c.stroke();
+  } else if (ch === 'R') { // raised roof platform: side face, ridge, elevation chevrons
+    // cast shadow + the platform's front face, so the tile reads as higher ground
+    rr(c, x + 6, y + 12, w - 6, h - 8, 6); c.fillStyle = 'rgba(80,40,8,0.35)'; c.fill();
+    c.beginPath();
+    c.moveTo(x + 4, y + h - 16); c.lineTo(x + w - 4, y + h - 16);
+    c.lineTo(x + w - 10, y + h - 2); c.lineTo(x + 10, y + h - 2);
+    c.closePath(); c.fillStyle = '#8a3a1c'; c.fill();
+    for (let i = 0; i < 5; i++) line(c, x + 14 + i * (w - 28) / 4, y + h - 15, x + 12 + i * (w - 24) / 4, y + h - 3, 'rgba(60,24,6,0.7)', 2.5);
+    // roof deck, lifted toward the top of the tile
+    rr(c, x + 3, y + 2, w - 6, h - 18, 6); c.fillStyle = '#d96f45'; c.fill();
+    c.strokeStyle = '#7c2d12'; c.lineWidth = 2.5; c.stroke();
+    line(c, x + 6, y + 9, x + w - 6, y + 9, '#a34a28', 4); // ridge beam
     for (let r = 0; r < 3; r++) for (let i = 0; i < 4; i++) {
       c.beginPath();
-      c.arc(x + 12 + i * (w - 24) / 3, y + 14 + r * (h - 24) / 2, 8, 0, Math.PI);
-      c.strokeStyle = 'rgba(124,45,18,0.65)'; c.lineWidth = 2.5; c.stroke();
+      c.arc(x + 13 + i * (w - 26) / 3, y + 16 + r * (h - 34) / 2, 8, 0, Math.PI);
+      c.strokeStyle = 'rgba(124,45,18,0.7)'; c.lineWidth = 2.5; c.stroke();
     }
-    tri(c, cx - 9, cy + 12, cx + 9, cy + 12, cx, cy - 2, 'rgba(255,243,214,0.9)');
+    // double chevron = elevation, plus a +1 range badge
+    tri(c, cx - 11, cy + 8, cx + 11, cy + 8, cx, cy - 6, 'rgba(255,243,214,0.95)');
+    tri(c, cx - 11, cy + 18, cx + 11, cy + 18, cx, cy + 4, 'rgba(255,243,214,0.75)');
+    circle(c, x + w - 15, y + 16, 11, '#0b4f4a');
+    c.font = '900 11px "Segoe UI", system-ui, sans-serif';
+    c.fillStyle = '#ffd94d'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('+1', x + w - 15, y + 16.5);
   } else if (ch === 'K') { // crates
     rr(c, x + 8, y + h * 0.42, w * 0.52, h * 0.5, 3); c.fillStyle = '#c98d45'; c.fill();
     c.strokeStyle = '#7c4a12'; c.lineWidth = 2.5; c.stroke();
