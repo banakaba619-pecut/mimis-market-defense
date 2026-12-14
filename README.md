@@ -15,16 +15,18 @@ bright Indonesian morning market from rats, crows, monkeys, boars and snakes —
 - **Damage preview** — click a pest to see giant DMG / HIT% / KO% numbers and
   the exact math before striking: base + flank/back + stall/crate cover + roof
   elevation + chain = total, hit breakdown, and the named miss reason.
-  Click again to attack. The battle log explains why every hit/miss happened.
-- **SAMBAL HEAT → CHAIN BURST** — Heat rises +1 every round (the red forecast
-  banner shows the clock), allies beside the attacker add +2 dmg each and
+  Click again to attack. A giant HP pill floats above the previewed pest,
+  and Mimi calls "Chain them!" in a speech bubble while a chain strike is
+  previewed. The battle log explains why every hit/miss happened.
+- **SAMBAL HEAT → CHAIN BURST** — Heat rises +1 every round (the big red
+  SAMBAL HEAT banner strip under the turn order shows the clock), allies beside the attacker add +2 dmg each and
   +1 Heat per chain. At 6+ Heat, spend it on a Sambal Burst that burns every
   pest within 2 tiles of a target.
 - **6 classes** — Mimi Captain Cat (Rally heal), Sari Chili Thrower (Sambal
   Bomb AoE), Bimo Broom Sweeper (push), Nenek Basket Guard (shield),
   Pak Dedi Fishmonger (slow), Kiki Kid Slinger (double shot).
 - **Terrain** — stall = cover + blocks shots, crates = cover, roof = +1 range
-  and +15% hit, sambal spill = hazard, cart = pushable blocker, spice sacks
+  and +15% hit, sambal spill = pulsing orange hazard labelled +3 DMG, cart = pushable blocker, spice sacks
   = +morale, drain = slow. Facing matters: flank +2, back +3.
 - **Forecast** — intent bubbles above every pest show its plan with the exact
   damage (`⚔ Mimi -6`, `⚔ STALL -5`), red target lines mark the threatened

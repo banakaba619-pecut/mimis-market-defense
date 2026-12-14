@@ -7,7 +7,7 @@ import { sfx, setMuted, isMuted } from './audio.js';
 const cv = document.getElementById('game');
 const c = cv.getContext('2d');
 const W = 1280, H = 800;
-const BX = 16, BY = 172, TW = 86, TH = 68; // board: 10x7 tiles -> 860x476, objective + forecast banners above
+const BX = 16, BY = 176, TW = 86, TH = 67; // board: 10x7 tiles -> 860x469, objective + big SAMBAL HEAT banners above
 const PX = 888, PW = 376; // right panel
 const params = new URLSearchParams(location.search);
 const seed = params.get('seed') || 'pasar-pagi';
@@ -421,14 +421,22 @@ function renderForecastBanner(b) {
   const stallsUp = b.stalls.filter((s) => s.hp > 0).length;
   const grad = c.createLinearGradient(16, 0, 1264, 0);
   grad.addColorStop(0, '#b3261e'); grad.addColorStop(0.6, '#e85d04'); grad.addColorStop(1, '#b3261e');
-  rr(c, 16, 100, 1248, 30, 9); c.fillStyle = grad; c.fill();
-  c.strokeStyle = '#7c1408'; c.lineWidth = 2; c.stroke();
-  const clock = b.heat >= 10 ? 'FULL — spend 6 on BURST (key 3)!'
-    : b.heat >= 6 ? `rises +1 next round · BURST READY: spend 6 (key 3)`
-    : `rises +1 next round · BURST at 6 (${6 - b.heat} to go)`;
-  text(`🌶 SAMBAL HEAT ${b.heat}/10 — ${clock}`, 32, 115.5, 18, '#ffffff', 'left', 900);
+  // Big strip, second-largest text on screen after the objective banner:
+  // the heat clock is the signature mechanic, so it reads at thumbnail size.
+  rr(c, 16, 92, 1248, 38, 10); c.fillStyle = grad; c.fill();
+  c.strokeStyle = b.heat >= 6 ? '#ffd94d' : '#7c1408';
+  c.lineWidth = b.heat >= 6 ? 3 + Math.sin(G.t / 200) * 0.8 : 2; c.stroke();
+  const main = b.heat >= 10 ? `🌶 SAMBAL HEAT ${b.heat}/10 · FULL!`
+    : b.heat >= 6 ? `🌶 SAMBAL HEAT ${b.heat}/10 · BURST READY!`
+    : `🌶 SAMBAL HEAT ${b.heat}/10`;
+  const clock = b.heat >= 10 ? 'spend 6 on BURST (key 3)'
+    : b.heat >= 6 ? '+1 next round · spend 6 (key 3)'
+    : `+1 next round · BURST at 6 (${6 - b.heat} to go)`;
+  text(main, 32, 111.5, 27, '#ffffff', 'left', 900);
+  c.font = '900 27px "Segoe UI", system-ui, sans-serif';
+  text(clock, 46 + c.measureText(main).width, 112.5, 16.5, '#ffe9c9', 'left', 900);
   text(`🐀 ${foes} pest${foes === 1 ? '' : 's'} left · 🏪 stalls ${stallsUp}/${b.stalls.length}`,
-    1248, 115.5, 16.5, '#ffe9c9', 'right', 900);
+    1248, 111.5, 16.5, '#ffe9c9', 'right', 900);
 }
 
 // Giant objective banner directly above the board — live counts, readable
@@ -438,21 +446,21 @@ function renderObjectiveBanner(b) {
   const stallsUp = b.stalls.filter((s) => s.hp > 0).length;
   const grad = c.createLinearGradient(16, 0, 1264, 0);
   grad.addColorStop(0, '#0b4f4a'); grad.addColorStop(0.55, '#0e7c5b'); grad.addColorStop(1, '#0b4f4a');
-  rr(c, 16, 134, 1248, 34, 10); c.fillStyle = grad; c.fill();
+  rr(c, 16, 133, 1248, 40, 10); c.fillStyle = grad; c.fill();
   c.strokeStyle = '#ffd94d'; c.lineWidth = 2.5; c.stroke();
   const headline = b.map.objective.startsWith('Defend')
     ? `🎯 DEFEND ${stallsUp} STALLS · ROUT ${foes} PESTS`
     : b.map.objective.startsWith('Defeat')
       ? `🎯 DEFEAT RAJA TIKUS · ${foes} PESTS LEFT`
       : `🎯 ROUT ${foes} PESTS · SAVE THE MARKET`;
-  text(headline, 640, 151.5, 27, '#ffffff', 'center', 900);
-  text(`Map ${G.mapIndex + 1}/12 · ${b.map.time}`, 36, 151.5, 15, '#bfe8d8', 'left', 900);
-  text(b.map.name.toUpperCase(), 1244, 151.5, 15, '#ffd94d', 'right', 900);
+  text(headline, 640, 153.5, 30, '#ffffff', 'center', 900);
+  text(`Map ${G.mapIndex + 1}/12 · ${b.map.time}`, 36, 153.5, 15, '#bfe8d8', 'left', 900);
+  text(b.map.name.toUpperCase(), 1244, 153.5, 15, '#ffd94d', 'right', 900);
 }
 
 function renderTurnStrip(b) {
-  panel(16, 64, 1248, 32, '#fff3d6');
-  text('TURN ORDER', 28, 80.5, 15, '#8a4d08', 'left', 900);
+  panel(16, 62, 1248, 27, '#fff3d6');
+  text('TURN ORDER', 28, 76, 15, '#8a4d08', 'left', 900);
   const cur = E.currentUnit(b);
   let x = 150;
   for (const uid of b.queue) {
@@ -462,19 +470,19 @@ function renderTurnStrip(b) {
     const dead = u.hp <= 0;
     const w = isCur ? 118 : 82;
     if (x + w > 1130) break;
-    rr(c, x, 67, w, 26, 13);
+    rr(c, x, 64, w, 23, 11);
     c.fillStyle = dead ? '#d8cdb4' : isCur ? '#ffd94d' : u.side === 'ally' ? '#d9f2e2' : '#fbe0dc';
     c.fill();
     c.strokeStyle = isCur ? '#b8860b' : u.side === 'ally' ? '#0e7c5b' : '#b3261e';
     c.lineWidth = isCur ? 3 : 2; c.stroke();
-    circle(c, x + 15, 80, 9, dead ? '#a89a7d' : u.color);
-    text(({rat:'Rat',crow:'Crow',monkey:'Monkey',boar:'Boar',snake:'Snake',boss:'RAJA'}[u.classId] || u.name.split(' ').pop()), x + 29, 80.5, isCur ? 15 : 13, dead ? '#8a7d63' : '#2b1c08', 'left', 800);
-    if (u.done && !dead) text('✓', x + w - 12, 80.5, 15, '#0e7c5b', 'center', 900);
-    if (dead) text('KO', x + w - 14, 80.5, 12, '#8a7d63', 'center', 900);
+    circle(c, x + 15, 75.5, 9, dead ? '#a89a7d' : u.color);
+    text(({rat:'Rat',crow:'Crow',monkey:'Monkey',boar:'Boar',snake:'Snake',boss:'RAJA'}[u.classId] || u.name.split(' ').pop()), x + 29, 76, isCur ? 15 : 13, dead ? '#8a7d63' : '#2b1c08', 'left', 800);
+    if (u.done && !dead) text('✓', x + w - 12, 76, 15, '#0e7c5b', 'center', 900);
+    if (dead) text('KO', x + w - 14, 76, 12, '#8a7d63', 'center', 900);
     x += w + 6;
   }
-  rr(c, 1140, 67, 112, 26, 13); c.fillStyle = '#0b4f4a'; c.fill();
-  text(`ROUND ${b.round}`, 1196, 80.5, 16, '#ffd94d', 'center', 900);
+  rr(c, 1140, 64, 112, 23, 11); c.fillStyle = '#0b4f4a'; c.fill();
+  text(`ROUND ${b.round}`, 1196, 76, 16, '#ffd94d', 'center', 900);
 }
 
 function renderBoard(b) {
@@ -494,7 +502,7 @@ function renderBoard(b) {
     if (ch !== '.') {
       const stall = b.stalls.find((s) => s.x === x && s.y === y);
       drawTerrainTile(c, ch, px, py, TW, TH, stall);
-      const label = { S: 'STALL·COVER', H: 'SAMBAL!', C: 'CART·PUSH', R: 'ROOF +1', K: 'CRATES', P: 'SPICE', '~': 'DRAIN' }[ch];
+      const label = { S: 'STALL·COVER', C: 'CART·PUSH', R: 'ROOF +1', K: 'CRATES', P: 'SPICE', '~': 'DRAIN' }[ch]; // H gets its own pulsing +3 DMG hazard label below
       if (label) {
         rr(c, px + TW / 2 - 34, py + TH - 17, 68, 14, 7);
         c.fillStyle = 'rgba(43,28,8,0.72)'; c.fill();
@@ -512,6 +520,21 @@ function renderBoard(b) {
   c.strokeStyle = 'rgba(179,38,30,0.85)'; c.lineWidth = 3; c.setLineDash([8, 6]);
   for (const t of rangeTiles) c.strokeRect(BX + t.x * TW + 4, BY + t.y * TH + 4, TW - 8, TH - 8);
   c.setLineDash([]);
+  // sambal spill hazards pulse orange with the real damage value (+3, engine truth)
+  for (let y = 0; y < GRID_H; y++) for (let x = 0; x < GRID_W; x++) {
+    if (b.terrain[y][x] !== 'H') continue;
+    const px = BX + x * TW, py = BY + y * TH;
+    const pulse = 0.5 + 0.5 * Math.sin(G.t / 240 + x * 1.3 + y);
+    c.fillStyle = `rgba(255,106,0,${0.20 + pulse * 0.22})`;
+    c.fillRect(px + 2, py + 2, TW - 4, TH - 4);
+    c.strokeStyle = `rgba(232,93,4,${0.65 + pulse * 0.35})`;
+    c.lineWidth = 3 + pulse * 2.5;
+    c.strokeRect(px + 3.5, py + 3.5, TW - 7, TH - 7);
+    rr(c, px + TW / 2 - 39, py + TH - 23, 78, 20, 10);
+    c.fillStyle = '#e85d04'; c.fill();
+    c.strokeStyle = '#fffaf0'; c.lineWidth = 2; c.stroke();
+    text('🌶 +3 DMG', px + TW / 2, py + TH - 12.5, 13.5, '#ffffff', 'center', 900);
+  }
   // grid lines on top, always readable
   c.strokeStyle = 'rgba(101,67,20,0.45)'; c.lineWidth = 1.5;
   for (let x = 0; x <= GRID_W; x++) { c.beginPath(); c.moveTo(BX + x * TW, BY); c.lineTo(BX + x * TW, BY + GRID_H * TH); c.stroke(); }
@@ -585,7 +608,7 @@ function renderBoard(b) {
     c.beginPath(); c.arc(cx - 33, cy - 28, 14.6, 0, Math.PI * 2); c.stroke();
     text(CLASS_BADGE[u.classId] || '★', cx - 33, cy - 27, 14, '#ffffff', 'center', 900);
     // foe intent bubble — big enough to read at contact-sheet size
-    if (u.side === 'foe' && u.classId !== 'boss' && !b.result) { // boss intent = target line + banner
+    if (u.side === 'foe' && u.classId !== 'boss' && !b.result && !(G.target && u.uid === G.target.uid)) { // preview target shows giant HP instead
       const intent = E.foeIntent(b, u);
       const label = intent.label;
       c.font = '900 13.5px "Segoe UI", system-ui, sans-serif';
@@ -653,6 +676,54 @@ function renderBoard(b) {
   }
   c.globalAlpha = 1;
   drawKoBanner();
+  drawPreviewCallouts(b, cur);
+}
+
+// Preview callouts, drawn last so nothing covers them: a giant HP number
+// above the preview-targeted pest, and Mimi's speech bubble while a chain
+// strike is being previewed (target + at least one chained ally).
+function drawPreviewCallouts(b, cur) {
+  if (!G.target || !cur || cur.side !== 'ally' || b.result) return;
+  const t = G.target;
+  if (t.side === 'foe' && t.hp > 0) {
+    const cx = tileCX(t.x), cy = tileCY(t.y);
+    const label = `HP ${t.hp}`;
+    c.font = '900 31px "Segoe UI", system-ui, sans-serif';
+    const w = c.measureText(label).width + 34, h = 40;
+    const px = clamp(cx - w / 2 - (t.classId === 'boss' ? 36 : 0), BX + 2, BX + GRID_W * TW - w - 2); // boss pill shifted clear of the BURST floater
+    const py = Math.max(BY + 2, cy - (t.classId === 'boss' ? 138 : 102));
+    c.save();
+    c.shadowColor = 'rgba(43,28,8,0.5)'; c.shadowBlur = 7; c.shadowOffsetY = 3;
+    rr(c, px, py, w, h, 14); c.fillStyle = '#b3261e'; c.fill();
+    c.restore();
+    rr(c, px, py, w, h, 14); c.strokeStyle = '#fffaf0'; c.lineWidth = 3.5; c.stroke();
+    c.beginPath(); // tail down to the targeted pest
+    c.moveTo(cx - 9, py + h - 2); c.lineTo(cx + 9, py + h - 2); c.lineTo(cx, py + h + 12);
+    c.closePath(); c.fillStyle = '#b3261e'; c.fill();
+    text(label, px + w / 2, py + h / 2 + 1, 31, '#ffffff', 'center', 900);
+  }
+  if (G.mode !== 'move' || !E.chainAllies(b, cur).length) return;
+  const mimi = b.units.find((u) => u.classId === 'mimi' && u.hp > 0);
+  if (!mimi) return;
+  const mx = tileCX(mimi.x), my = tileCY(mimi.y);
+  const label = 'Chain them!';
+  c.font = '900 19px "Segoe UI", system-ui, sans-serif';
+  const w = c.measureText(label).width + 30, h = 34;
+  // bubble in the open lane beside Mimi (west, or east near the left edge)
+  const bx = clamp(mx < 280 ? mx + 86 : mx - 86 - w, BX + 4, BX + GRID_W * TW - w - 4);
+  const by = clamp(my - h / 2, BY + 4, BY + GRID_H * TH - h - 4);
+  c.save();
+  c.shadowColor = 'rgba(43,28,8,0.45)'; c.shadowBlur = 6; c.shadowOffsetY = 3;
+  rr(c, bx, by, w, h, 16); c.fillStyle = '#fffaf0'; c.fill();
+  c.restore();
+  rr(c, bx, by, w, h, 16); c.strokeStyle = '#e85d04'; c.lineWidth = 3; c.stroke();
+  const tailX = mx < 280 ? bx + 4 : bx + w - 4;
+  c.beginPath(); // tail pointing at Mimi
+  c.moveTo(tailX, by + h / 2 - 8); c.lineTo(tailX, by + h / 2 + 8);
+  c.lineTo(mx + (mx < 280 ? -24 : 24), my - 16);
+  c.closePath(); c.fillStyle = '#fffaf0'; c.fill();
+  c.strokeStyle = '#e85d04'; c.lineWidth = 2.5; c.stroke();
+  text(label, bx + w / 2, by + h / 2 + 1, 19, '#b3261e', 'center', 900);
 }
 
 // Next-enemy forecast: the next two pests in turn order and exactly whom/what
@@ -1147,7 +1218,7 @@ function shotCover() {
   place(b, 'a5', 2, 1, 15, 'E');           // Kiki on the flank
   const rat = place(b, 'e0', 5, 3, 13, 'S'); // target: flanked by Mimi
   place(b, 'e1', 7, 2, 15, 'W');           // monkey
-  place(b, 'e2', 6, 4, 9, 'W');            // rat, hurt
+  place(b, 'e2', 7, 4, 9, 'W');            // rat, hurt — beside the pulsing +3 DMG sambal spill
   place(b, 'e3', 8, 1, 11, 'W');           // crow
   place(b, 'e4', 8, 5, 13, 'W');           // rat
   b.queue = ['a0', 'e1', 'a5', 'a1', 'e3', 'a2', 'e0', 'a4', 'e2', 'a3', 'e4'];
@@ -1162,10 +1233,10 @@ function shotCover() {
   spawnBurst(tileCX(5), tileCY(3), '#ff7a1a', 22);
   spawnBurst(tileCX(5), tileCY(3) - 10, '#ffd94d', 26);
   // frozen KO juice: the previewed chain kill (14 dmg vs 13 HP) as a big banner
-  G.koBanner = { x: tileCX(5) + 58, y: tileCY(3) - 112, str: 'KO!', ttl: 999999, chain: 2, still: true };
+  G.koBanner = { x: tileCX(5) + 84, y: tileCY(3) - 124, str: 'KO!', ttl: 999999, chain: 2, still: true };
   G.floaters = [
     { x: tileCX(5) - 92, y: tileCY(3) - 112, str: '-14', color: '#b3261e', ttl: 999999, size: 34, still: true },
-    { x: tileCX(3), y: tileCY(3) + 4, str: 'CHAIN ×2', color: '#e85d04', ttl: 999999, size: 21, still: true },
+    { x: tileCX(3), y: tileCY(3) + 42, str: 'CHAIN ×2', color: '#e85d04', ttl: 999999, size: 21, still: true },
   ];
 }
 function shotBoss() {
@@ -1198,8 +1269,8 @@ function shotBoss() {
   spawnBurst(tileCX(7), tileCY(3), '#ff7a1a', 40);
   spawnBurst(tileCX(7), tileCY(3), '#ffd94d', 24);
   G.floaters = [
-    { x: tileCX(7) + 30, y: tileCY(3) - 126, str: 'BURST -5', color: '#b3261e', ttl: 999999, size: 32, still: true },
-    { x: tileCX(3), y: tileCY(3) + 4, str: 'CHAIN ×2', color: '#e85d04', ttl: 999999, size: 21, still: true },
+    { x: tileCX(7) + 86, y: tileCY(3) - 126, str: 'BURST -5', color: '#b3261e', ttl: 999999, size: 32, still: true },
+    { x: tileCX(3), y: tileCY(3) + 42, str: 'CHAIN ×2', color: '#e85d04', ttl: 999999, size: 21, still: true },
   ];
 }
 function shotCampaign() {
