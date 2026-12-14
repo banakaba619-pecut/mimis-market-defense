@@ -1,4 +1,4 @@
-# Mimi's Market Defense
+# Mimi's Market Defense — 6 classes, 12 mornings, 6 pest kinds, sambal chain bursts, exact DMG/HIT/KO forecasts, boss Raja Tikus
 
 [![make.fun · best-turn-based-tactics-game-20261213-1600](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600?utm_source=github&utm_medium=readme&utm_campaign=best-turn-based-tactics-game-20261213-1600)
 [![rank](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600/banakaba619-pecut/mimis-market-defense/rank.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-turn-based-tactics-game-20261213-1600)
@@ -12,12 +12,14 @@ bright Indonesian morning market from rats, crows, monkeys, boars and snakes —
 
 - **Turn order** — initiative strip on top; speed decides who acts. Blue tiles
   are move range, red dashed tiles are attack range (overlay never hides the board).
-- **Damage preview** — click a pest to see the exact math before striking:
-  base + flank/back + stall/crate cover + roof elevation + chain = total, with
-  hit % and the named miss reason. Click again to attack.
-- **SAMBAL HEAT → CHAIN BURST** — allies standing beside the attacker add
-  +2 dmg each and +1 Heat per chain. At 6+ Heat, spend it on a Sambal Burst
-  that burns every pest within 2 tiles of a target.
+- **Damage preview** — click a pest to see giant DMG / HIT% / KO% numbers and
+  the exact math before striking: base + flank/back + stall/crate cover + roof
+  elevation + chain = total, hit breakdown, and the named miss reason.
+  Click again to attack. The battle log explains why every hit/miss happened.
+- **SAMBAL HEAT → CHAIN BURST** — Heat rises +1 every round (the red forecast
+  banner shows the clock), allies beside the attacker add +2 dmg each and
+  +1 Heat per chain. At 6+ Heat, spend it on a Sambal Burst that burns every
+  pest within 2 tiles of a target.
 - **6 classes** — Mimi Captain Cat (Rally heal), Sari Chili Thrower (Sambal
   Bomb AoE), Bimo Broom Sweeper (push), Nenek Basket Guard (shield),
   Pak Dedi Fishmonger (slow), Kiki Kid Slinger (double shot).

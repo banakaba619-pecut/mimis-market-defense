@@ -7,7 +7,7 @@ import { sfx, setMuted, isMuted } from './audio.js';
 const cv = document.getElementById('game');
 const c = cv.getContext('2d');
 const W = 1280, H = 800;
-const BX = 16, BY = 112, TW = 86, TH = 80; // board: 10x7 tiles -> 860x560
+const BX = 16, BY = 136, TW = 86, TH = 73; // board: 10x7 tiles -> 860x511, forecast banner above
 const PX = 888, PW = 376; // right panel
 const params = new URLSearchParams(location.search);
 const seed = params.get('seed') || 'pasar-pagi';
@@ -348,15 +348,33 @@ function renderBattle() {
   const b = G.battle;
   header(`🌶 MIMI'S MARKET DEFENSE`, `Map ${G.mapIndex + 1}/12 · ${b.map.time}`);
   renderTurnStrip(b);
+  renderForecastBanner(b);
   renderBoard(b);
   renderSidePanel(b);
   renderBottomBar(b);
   if (b.result && G.endShown) renderEndOverlay(b);
 }
 
+// The sambal clock, forecast in plain sight: Heat rises +1 every round
+// (engine startRound), BURST spends 6 — the banner text is engine truth.
+function renderForecastBanner(b) {
+  const foes = E.alive(b, 'foe').length;
+  const stallsUp = b.stalls.filter((s) => s.hp > 0).length;
+  const grad = c.createLinearGradient(16, 0, 1264, 0);
+  grad.addColorStop(0, '#b3261e'); grad.addColorStop(0.6, '#e85d04'); grad.addColorStop(1, '#b3261e');
+  rr(c, 16, 100, 1248, 30, 9); c.fillStyle = grad; c.fill();
+  c.strokeStyle = '#7c1408'; c.lineWidth = 2; c.stroke();
+  const clock = b.heat >= 10 ? 'FULL — spend 6 on BURST (key 3)!'
+    : b.heat >= 6 ? `rises +1 next round · BURST READY: spend 6 (key 3)`
+    : `rises +1 next round · BURST at 6 (${6 - b.heat} to go)`;
+  text(`🌶 SAMBAL HEAT ${b.heat}/10 — ${clock}`, 32, 115.5, 18, '#ffffff', 'left', 900);
+  text(`🐀 ${foes} pest${foes === 1 ? '' : 's'} left · 🏪 stalls ${stallsUp}/${b.stalls.length}`,
+    1248, 115.5, 16.5, '#ffe9c9', 'right', 900);
+}
+
 function renderTurnStrip(b) {
-  panel(16, 68, 1248, 38, '#fff3d6');
-  text('TURN ORDER', 28, 87, 15, '#8a4d08', 'left', 900);
+  panel(16, 64, 1248, 32, '#fff3d6');
+  text('TURN ORDER', 28, 80.5, 15, '#8a4d08', 'left', 900);
   const cur = E.currentUnit(b);
   let x = 150;
   for (const uid of b.queue) {
@@ -366,19 +384,19 @@ function renderTurnStrip(b) {
     const dead = u.hp <= 0;
     const w = isCur ? 118 : 82;
     if (x + w > 1130) break;
-    rr(c, x, 72, w, 30, 15);
+    rr(c, x, 67, w, 26, 13);
     c.fillStyle = dead ? '#d8cdb4' : isCur ? '#ffd94d' : u.side === 'ally' ? '#d9f2e2' : '#fbe0dc';
     c.fill();
     c.strokeStyle = isCur ? '#b8860b' : u.side === 'ally' ? '#0e7c5b' : '#b3261e';
     c.lineWidth = isCur ? 3 : 2; c.stroke();
-    circle(c, x + 15, 87, 10, dead ? '#a89a7d' : u.color);
-    text(({rat:'Rat',crow:'Crow',monkey:'Monkey',boar:'Boar',snake:'Snake',boss:'RAJA'}[u.classId] || u.name.split(' ').pop()), x + 29, 87, isCur ? 15 : 13, dead ? '#8a7d63' : '#2b1c08', 'left', 800);
-    if (u.done && !dead) text('✓', x + w - 12, 87, 15, '#0e7c5b', 'center', 900);
-    if (dead) text('KO', x + w - 14, 87, 12, '#8a7d63', 'center', 900);
+    circle(c, x + 15, 80, 9, dead ? '#a89a7d' : u.color);
+    text(({rat:'Rat',crow:'Crow',monkey:'Monkey',boar:'Boar',snake:'Snake',boss:'RAJA'}[u.classId] || u.name.split(' ').pop()), x + 29, 80.5, isCur ? 15 : 13, dead ? '#8a7d63' : '#2b1c08', 'left', 800);
+    if (u.done && !dead) text('✓', x + w - 12, 80.5, 15, '#0e7c5b', 'center', 900);
+    if (dead) text('KO', x + w - 14, 80.5, 12, '#8a7d63', 'center', 900);
     x += w + 6;
   }
-  rr(c, 1140, 72, 112, 30, 15); c.fillStyle = '#0b4f4a'; c.fill();
-  text(`ROUND ${b.round}`, 1196, 87, 16, '#ffd94d', 'center', 900);
+  rr(c, 1140, 67, 112, 26, 13); c.fillStyle = '#0b4f4a'; c.fill();
+  text(`ROUND ${b.round}`, 1196, 80.5, 16, '#ffd94d', 'center', 900);
 }
 
 function renderBoard(b) {
@@ -462,21 +480,22 @@ function renderBoard(b) {
       text('▼', cx, cy - 68, 19, '#f2b705', 'center', 900);
     }
     if (G.target && u.uid === G.target.uid) {
-      c.beginPath(); c.arc(cx, cy - 4, 40, 0, Math.PI * 2);
+      c.beginPath(); c.arc(cx, cy - 4, u.classId === 'boss' ? 60 : 40, 0, Math.PI * 2);
       c.strokeStyle = '#b3261e'; c.lineWidth = 3.5; c.setLineDash([7, 5]); c.stroke(); c.setLineDash([]);
     }
     c.save();
     if (u.done && (!cur || u.uid !== cur.uid)) c.globalAlpha = 0.62;
-    drawUnitFigure(c, u, cx, cy, 84, G.t);
+    drawUnitFigure(c, u, cx, cy, u.classId === 'boss' ? 124 : u.classId === 'boar' ? 94 : 84, G.t);
     c.restore();
     // facing arrow
     const fa = { E: [30, 0], W: [-30, 0], N: [0, -34], S: [0, 34] }[u.facing];
     text({ E: '▶', W: '◀', N: '▲', S: '▼' }[u.facing], cx + fa[0], cy + fa[1] + 8, 13, u.side === 'ally' ? '#0e7c5b' : '#b3261e', 'center', 900);
     // HP bar with the exact numbers on it
-    bar(cx - 33, cy - 56, 66, 13, u.hp / u.maxHp, u.side === 'ally' ? '#2e9e6b' : '#e23b2e', 'rgba(43,28,8,0.6)');
+    const hpW = u.classId === 'boss' ? 92 : 66, hpY = cy - (u.classId === 'boss' ? 90 : 56);
+    bar(cx - hpW / 2, hpY, hpW, 14, u.hp / u.maxHp, u.side === 'ally' ? '#2e9e6b' : '#e23b2e', 'rgba(43,28,8,0.6)');
     c.strokeStyle = 'rgba(255,250,240,0.85)'; c.lineWidth = 1.2;
-    rr(c, cx - 33, cy - 56, 66, 13, 6); c.stroke();
-    text(`${u.hp}/${u.maxHp}`, cx, cy - 49, 11, '#ffffff', 'center', 900);
+    rr(c, cx - hpW / 2, hpY, hpW, 14, 7); c.stroke();
+    text(`${u.hp}/${u.maxHp}`, cx, hpY + 7.5, 11.5, '#ffffff', 'center', 900);
     if (u.shield > 0) text(`🛡${u.shield}`, cx + 38, cy - 50, 12, '#1d7fb8', 'left', 900);
     if (u.slow > 0) text('🐌', cx - 44, cy - 50, 13, '#14532d', 'center');
     // class badge: colour disc + class glyph, top-left of the figure
@@ -487,12 +506,12 @@ function renderBoard(b) {
     c.beginPath(); c.arc(cx - 33, cy - 28, 14.6, 0, Math.PI * 2); c.stroke();
     text(CLASS_BADGE[u.classId] || '★', cx - 33, cy - 27, 14, '#ffffff', 'center', 900);
     // foe intent bubble — big enough to read at contact-sheet size
-    if (u.side === 'foe' && !b.result) {
+    if (u.side === 'foe' && u.classId !== 'boss' && !b.result) { // boss intent = target line + banner
       const intent = E.foeIntent(b, u);
       const label = intent.label;
       c.font = '900 13.5px "Segoe UI", system-ui, sans-serif';
       const w = c.measureText(label).width + 22;
-      const top = Math.max(BY + 3, cy - 88);
+      const top = Math.max(BY + 3, cy - (u.classId === 'boss' ? 122 : 88));
       c.save();
       c.shadowColor = 'rgba(43,28,8,0.45)'; c.shadowBlur = 5; c.shadowOffsetY = 2;
       rr(c, cx - w / 2, top, w, 24, 12);
@@ -528,11 +547,12 @@ function renderBoard(b) {
     const stars = '★'.repeat(unitLevel(b, u));
     c.font = '900 11.5px "Segoe UI", system-ui, sans-serif';
     const w = Math.max(68, c.measureText(label).width + c.measureText(stars).width + 18);
-    rr(c, cx - w / 2, cy + 32, w, 17, 8); c.fillStyle = 'rgba(255,250,240,0.94)'; c.fill();
+    const ly = cy + (u.classId === 'boss' ? 46 : 32);
+    rr(c, cx - w / 2, ly, w, 17, 8); c.fillStyle = 'rgba(255,250,240,0.94)'; c.fill();
     c.strokeStyle = u.side === 'ally' ? 'rgba(14,124,91,0.65)' : 'rgba(179,38,30,0.65)'; c.lineWidth = 1.3; c.stroke();
     const labelW = c.measureText(label).width;
-    text(label, cx - c.measureText(stars).width / 2 - 2, cy + 40.5, 11.5, '#2b1c08', 'center', 900);
-    text(stars, cx + labelW / 2 + 3, cy + 40.5, 11, u.side === 'ally' ? '#e8a00c' : '#b3261e', 'left', 900);
+    text(label, cx - c.measureText(stars).width / 2 - 2, ly + 8.5, 11.5, '#2b1c08', 'center', 900);
+    text(stars, cx + labelW / 2 + 3, ly + 8.5, 11, u.side === 'ally' ? '#e8a00c' : '#b3261e', 'left', 900);
   }
   // cursor brackets
   const cxp = BX + G.cursor.x * TW, cyp = BY + G.cursor.y * TH;
@@ -556,128 +576,155 @@ function renderBoard(b) {
 
 function renderSidePanel(b) {
   const cur = E.currentUnit(b);
-  panel(PX, BY, PW, 560);
-  let y = BY + 12;
-  // objective (repeated here, top strip area and bottom bar)
-  rr(c, PX + 12, y, PW - 24, 46, 10); c.fillStyle = '#0b4f4a'; c.fill();
-  text('🎯 OBJECTIVE', PX + 24, y + 14, 14, '#ffd94d', 'left', 900);
-  text(b.map.objective, PX + 24, y + 33, 15.5, '#ffffff', 'left', 800);
-  y += 56;
-  // current unit card
-  const show = G.target && G.target.side === 'foe' && cur && cur.side === 'ally' ? cur : cur;
+  const boardH = GRID_H * TH;
+  panel(PX, BY, PW, boardH);
+  let y = BY + 10;
+  const foesLeft = E.alive(b, 'foe').length;
+  // objective + enemies-left chip
+  rr(c, PX + 12, y, PW - 24, 42, 10); c.fillStyle = '#0b4f4a'; c.fill();
+  text('🎯 OBJECTIVE', PX + 24, y + 13, 13.5, '#ffd94d', 'left', 900);
+  rr(c, PX + PW - 104, y + 6, 80, 20, 10); c.fillStyle = '#b3261e'; c.fill();
+  text(`🐀 ${foesLeft} LEFT`, PX + PW - 64, y + 16.5, 13.5, '#ffffff', 'center', 900);
+  text(b.map.objective, PX + 24, y + 31, 15, '#ffffff', 'left', 800);
+  y += 48;
+  // current unit card (compact — the preview below is the giant element)
+  const show = cur;
   if (show) {
-    panel(PX + 12, y, PW - 24, 96, show.side === 'ally' ? '#eaf7ee' : '#fdecea', show.side === 'ally' ? '#0e7c5b' : '#b3261e');
-    drawUnitFigure(c, show, PX + 56, y + 50, 76, G.t);
-    text(show.name, PX + 100, y + 20, 22, '#2b1c08', 'left', 900);
-    text(`${show.role} · ${show.glyph} · Lv${unitLevel(b, show)} ${'★'.repeat(unitLevel(b, show))}`, PX + 100, y + 42, 14.5, '#6d4c1a', 'left', 800);
-    bar(PX + 100, y + 54, 170, 13, show.hp / show.maxHp, show.side === 'ally' ? '#2e9e6b' : '#e23b2e');
-    text(`HP ${show.hp}/${show.maxHp}${show.shield ? ' +' + show.shield + '🛡' : ''}`, PX + 278, y + 60.5, 14, '#2b1c08', 'left', 900);
-    text(`MOVE ${show.move} · RANGE ${E.effectiveRange(b, show)} · DMG ${show.dmg} · SPD ${show.speed}`, PX + 100, y + 82, 14.5, '#2b1c08', 'left', 800);
-    if (show.side === 'ally') {
-      const cls = CLASSES.find((k) => k.id === show.classId);
-      text(`★ ${cls.ability}${show.cooldown ? ` (cd ${show.cooldown})` : ''}`, PX + 100, y + 82 - 0, 1, 'rgba(0,0,0,0)', 'left');
-    }
+    panel(PX + 12, y, PW - 24, 72, show.side === 'ally' ? '#eaf7ee' : '#fdecea', show.side === 'ally' ? '#0e7c5b' : '#b3261e');
+    drawUnitFigure(c, show, PX + 50, y + 38, show.classId === 'boss' ? 86 : 64, G.t);
+    text(show.name, PX + 92, y + 17, 21, '#2b1c08', 'left', 900);
+    text(`MV${show.move} RNG${E.effectiveRange(b, show)} DMG${show.dmg} SPD${show.speed}`,
+      PX + PW - 24, y + 17, 13.5, '#6d4c1a', 'right', 800);
+    text(`${show.role} · ${show.glyph} · Lv${unitLevel(b, show)} ${'★'.repeat(unitLevel(b, show))}`, PX + 92, y + 37, 14, '#6d4c1a', 'left', 800);
+    bar(PX + 92, y + 50, 168, 13, show.hp / show.maxHp, show.side === 'ally' ? '#2e9e6b' : '#e23b2e');
+    text(`HP ${show.hp}/${show.maxHp}${show.shield ? ' +' + show.shield + '🛡' : ''}`, PX + 268, y + 56.5, 14, '#2b1c08', 'left', 900);
   }
-  y += 104;
-  // damage preview / mode guidance
-  panel(PX + 12, y, PW - 24, 128, '#fff3d6', '#e85d04');
+  y += 78;
+  // GIANT forecast: DMG / HIT% / KO% are the second-largest element after the grid
+  const giantRow = (cols) => {
+    cols.forEach(([num, label, color], i) => {
+      const cx = PX + 24 + i * 118 + 52;
+      if (i > 0) { c.strokeStyle = 'rgba(179,38,30,0.35)'; c.lineWidth = 2;
+        c.beginPath(); c.moveTo(PX + 24 + i * 118 - 7, y + 34); c.lineTo(PX + 24 + i * 118 - 7, y + 92); c.stroke(); }
+      text(num, cx, y + 58, 46, color, 'center', 900);
+      text(label, cx, y + 88, 13, '#6d4c1a', 'center', 900);
+    });
+  };
+  panel(PX + 12, y, PW - 24, 166, '#fff3d6', '#e85d04');
+  c.lineWidth = 3; rr(c, PX + 12, y, PW - 24, 166, 12); c.strokeStyle = '#e85d04'; c.stroke();
   if (G.target && cur && cur.side === 'ally' && G.target.side === 'foe') {
     const t = G.target;
     if (G.mode === 'burst') {
       const victims = E.alive(b, 'foe').filter((f) => E.dist(f, t) <= 2);
-      text('🌶 SAMBAL BURST PREVIEW', PX + 24, y + 18, 16, '#b3261e', 'left', 900);
-      text(`Spend 6 Heat → 5 dmg to ${victims.length} pest${victims.length === 1 ? '' : 's'}`, PX + 24, y + 44, 17, '#2b1c08', 'left', 900);
-      text(`within 2 tiles of ${t.name}. No miss.`, PX + 24, y + 68, 15, '#6d4c1a', 'left', 700);
-      text('Click target again / ENTER to unleash!', PX + 24, y + 104, 15.5, '#b3261e', 'left', 900);
+      text(`🌶 SAMBAL BURST → ${t.name}`, PX + 24, y + 17, 16, '#b3261e', 'left', 900);
+      giantRow([['5', 'DMG EACH', '#b3261e'], [`${victims.length}`, 'PESTS BURN', '#e85d04'], ['100%', 'NO MISS', '#0e7c5b']]);
+      text(`spend 6 Heat → 5 dmg, every pest within 2`, PX + 24, y + 112, 15, '#6d4c1a', 'left', 800);
+      text(`Heat ${b.heat}/10 → ${b.heat - 6}/10 · rises +1 next round`, PX + 24, y + 132, 15, '#b3261e', 'left', 900);
+      text('Click target again / ENTER to unleash!', PX + 24, y + 152, 14.5, '#b3261e', 'left', 900);
     } else if (G.mode === 'ability') {
       const cls = CLASSES.find((k) => k.id === cur.classId);
-      text(`★ ${cls.ability.toUpperCase()} PREVIEW`, PX + 24, y + 18, 16, '#b3261e', 'left', 900);
-      text(cls.abilityDesc, PX + 24, y + 46, 15.5, '#2b1c08', 'left', 800);
-      text(`Target: ${t.name} HP ${t.hp}/${t.maxHp}`, PX + 24, y + 72, 15.5, '#6d4c1a', 'left', 800);
-      text('Click target again / ENTER to use!', PX + 24, y + 104, 15.5, '#b3261e', 'left', 900);
+      text(`★ ${cls.ability.toUpperCase()} → ${t.name} HP ${t.hp}/${t.maxHp}`, PX + 24, y + 17, 15.5, '#b3261e', 'left', 900);
+      text(cls.abilityDesc, PX + 24, y + 52, 17, '#2b1c08', 'left', 800);
+      const adj = E.chainAllies(b, cur);
+      text(adj.length ? `🔗 ${adj.length} allies adjacent — CHAIN +${adj.length * (2 + (b.gear.has('banner') ? 1 : 0))} dmg on attacks`
+        : '🔗 Stand beside allies: CHAIN +2 dmg each.', PX + 24, y + 92, 14.5, '#e85d04', 'left', 900);
+      text(`🌶 Heat ${b.heat}/10 — rises +1 next round`, PX + 24, y + 122, 15, '#6d4c1a', 'left', 800);
+      text('Click target again / ENTER to use!', PX + 24, y + 150, 15.5, '#b3261e', 'left', 900);
     } else if (E.canAttack(b, cur, t)) {
       const fc = E.forecastAttack(b, cur, t);
-      text('⚔ DAMAGE PREVIEW', PX + 24, y + 18, 16, '#b3261e', 'left', 900);
-      text(`${cur.name} → ${t.name}  HP ${t.hp}/${t.maxHp}`, PX + 24, y + 42, 16.5, '#2b1c08', 'left', 900);
-      // math line, wrapped at the equals sign if long
-      const parts = fc.math.split(' + ');
-      let line1 = '', line2 = '';
-      for (const part of parts) {
-        if ((line1 + ' + ' + part).length <= 40 && !line2) line1 = line1 ? line1 + ' + ' + part : part;
-        else line2 = line2 ? line2 + ' + ' + part : part;
-      }
-      text(line1 + (line2 ? ' +' : ''), PX + 24, y + 62, 14.5, '#6d4c1a', 'left', 800);
-      if (line2) text(line2, PX + 24, y + 82, 15, '#b3261e', 'left', 900);
-      bar(PX + 24, y + 96, 168, 12, fc.hit / 100, fc.hit >= 80 ? '#2e9e6b' : fc.hit >= 60 ? '#f2b705' : '#e23b2e');
-      text(`${fc.hit}% HIT`, PX + 202, y + 102, 16, '#2b1c08', 'left', 900);
-      text(fc.kill ? '☠ KO!' : 'click = ATTACK', PX + PW - 24, y + 102, 14, '#b3261e', 'right', 900);
+      text(`⚔ ${cur.name} → ${t.name}  HP ${t.hp}/${t.maxHp}${t.shield ? ' +' + t.shield + '🛡' : ''}`,
+        PX + 24, y + 17, 16, '#b3261e', 'left', 900);
+      giantRow([[`${fc.total}`, 'DMG', '#b3261e'], [`${fc.hit}%`, 'HIT', fc.hit >= 80 ? '#0e7c5b' : '#e85d04'],
+        [`${fc.koChance}%`, 'KO CHANCE', fc.kill ? '#b3261e' : '#8a7d63']]);
+      const shortMath = fc.dmgMath.replace('FLANK +', 'FLANK ').replace('BACK +', 'BACK ')
+        .replace('morale high +', 'morale ').replace('=+', '=').replace(/^base /, '');
+      text(`${shortMath} = ${fc.total}${fc.kill ? ' → KO!' : ` → ${t.hp + t.shield - fc.total} HP left`}`,
+        PX + 24, y + 112, 13.5, '#6d4c1a', 'left', 800);
+      text(`hit: ${fc.hitMath} = ${fc.hit}%`, PX + 24, y + 132, 14.5, '#2b1c08', 'left', 800);
+      text(`miss: ${fc.missReason} (${100 - fc.hit}%) · click = ATTACK!`,
+        PX + 24, y + 152, 13.5, '#b3261e', 'left', 900);
     } else {
-      text('⚔ OUT OF RANGE', PX + 24, y + 18, 16, '#b3261e', 'left', 900);
-      text(`${t.name} HP ${t.hp}/${t.maxHp} · DMG ${t.dmg} · MOVE ${t.move}`, PX + 24, y + 46, 15.5, '#2b1c08', 'left', 800);
-      text(`Distance ${E.dist(cur, t)} > range ${E.effectiveRange(b, cur)}${E.dist(cur, t) > 1 && !E.hasLineOfSight(b, cur, t) ? ' · line blocked!' : ''}`, PX + 24, y + 70, 15, '#6d4c1a', 'left', 800);
-      text('Move into the red dashed range first.', PX + 24, y + 98, 15, '#b3261e', 'left', 900);
+      text(`⚔ OUT OF RANGE — ${t.name} HP ${t.hp}/${t.maxHp}`, PX + 24, y + 17, 16, '#b3261e', 'left', 900);
+      giantRow([[`${t.dmg}`, 'FOE DMG', '#b3261e'], [`${t.move}`, 'FOE MOVE', '#e85d04'], [`${E.dist(cur, t)}`, 'TILES AWAY', '#0b4f4a']]);
+      text(`Your range ${E.effectiveRange(b, cur)}${E.dist(cur, t) > 1 && !E.hasLineOfSight(b, cur, t) ? ' · line blocked by stall/cart!' : ''} — move into the red dashed range.`,
+        PX + 24, y + 118, 14.5, '#6d4c1a', 'left', 800);
+      text('Blue tiles = move · red dashed = attack range.', PX + 24, y + 146, 14.5, '#b3261e', 'left', 900);
     }
   } else if (cur && cur.side === 'ally') {
     const cls = CLASSES.find((k) => k.id === cur.classId);
-    text(G.mode === 'ability' ? `★ ${cls.ability.toUpperCase()}: pick a pest` : G.mode === 'burst' ? '🌶 SAMBAL BURST: pick a pest' : `${cur.name}'S TURN`, PX + 24, y + 18, 16, '#b3261e', 'left', 900);
-    text(G.acted ? 'Action spent — move, then END TURN.' : G.moved ? 'Moved ✓ — now attack / ability / burst.' : 'Blue tiles = move · red dashed = range.', PX + 24, y + 44, 15, '#2b1c08', 'left', 800);
-    text(`★ ${cls.ability}: ${cls.abilityDesc}`, PX + 24, y + 70, 14, '#6d4c1a', 'left', 700);
+    text(G.mode === 'ability' ? `★ ${cls.ability.toUpperCase()}: pick a pest` : G.mode === 'burst' ? '🌶 SAMBAL BURST: pick a pest' : `${cur.name}'S TURN — pick a move`,
+      PX + 24, y + 17, 16, '#b3261e', 'left', 900);
+    giantRow([[`${cur.dmg}`, 'DMG', '#b3261e'], [`${cur.move}`, 'MOVE', '#1d7fb8'], [`${E.effectiveRange(b, cur)}`, 'RANGE', '#0e7c5b']]);
+    text(G.acted ? 'Action spent — move, then END TURN.' : G.moved ? 'Moved ✓ — now attack / ability / burst.' : 'Blue tiles = move · red dashed = range · click pest = forecast.',
+      PX + 24, y + 112, 14.5, '#2b1c08', 'left', 800);
+    text(`★ ${cls.ability}: ${cls.abilityDesc}`, PX + 24, y + 132, 14, '#6d4c1a', 'left', 700);
     const adj = E.chainAllies(b, cur);
-    text(adj.length ? `🔗 ${adj.length} allies adjacent → CHAIN +${adj.length * (2 + (b.gear.has('banner') ? 1 : 0))} dmg on hit!` : '🔗 Beside allies: CHAIN BURST +2 dmg each.', PX + 24, y + 100, 14.5, '#e85d04', 'left', 900);
+    text(adj.length ? `🔗 ${adj.length} allies adjacent → CHAIN +${adj.length * (2 + (b.gear.has('banner') ? 1 : 0))} dmg on hit!`
+      : '🔗 Beside allies: CHAIN BURST +2 dmg each.', PX + 24, y + 152, 14.5, '#e85d04', 'left', 900);
   } else if (cur) {
-    text(`🐀 ${cur.name} is moving…`, PX + 24, y + 20, 16, '#b3261e', 'left', 900);
     const intent = E.foeIntent(b, cur);
-    text(`Intent: ${intent.label}`, PX + 24, y + 48, 15.5, '#2b1c08', 'left', 800);
-    text('Watch the intent bubbles above pests.', PX + 24, y + 76, 14.5, '#6d4c1a', 'left', 700);
+    text(`🐀 ${cur.name} is moving…`, PX + 24, y + 17, 16, '#b3261e', 'left', 900);
+    giantRow([[`${cur.dmg}`, 'FOE DMG', '#b3261e'], [`${cur.move}`, 'FOE MOVE', '#e85d04'], [`${foesLeft}`, 'PESTS LEFT', '#0b4f4a']]);
+    text(`Intent: ${intent.label} — bubbles show every plan.`, PX + 24, y + 118, 14.5, '#2b1c08', 'left', 800);
+    text(`🌶 Heat ${b.heat}/10 — rises +1 next round.`, PX + 24, y + 146, 14.5, '#b3261e', 'left', 900);
   }
-  y += 136;
+  y += 172;
   // sambal heat meter
-  panel(PX + 12, y, PW - 24, 66, b.heat >= 6 ? '#ffe3d3' : '#fffaf0', '#e85d04');
-  text(`🌶 SAMBAL HEAT ${b.heat}/10`, PX + 24, y + 17, 17, '#b3261e', 'left', 900);
-  text(b.heat >= 6 ? 'BURST READY!' : 'hit/chain build heat · burst at 6', PX + PW - 24, y + 17, 13, '#e85d04', 'right', 900);
+  panel(PX + 12, y, PW - 24, 54, b.heat >= 6 ? '#ffe3d3' : '#fffaf0', '#e85d04');
+  text(`🌶 SAMBAL HEAT ${b.heat}/10`, PX + 24, y + 15, 16.5, '#b3261e', 'left', 900);
+  text(b.heat >= 6 ? 'BURST READY!' : '+1/round · burst at 6', PX + PW - 24, y + 15, 13, '#e85d04', 'right', 900);
   for (let i = 0; i < 10; i++) {
-    rr(c, PX + 24 + i * 33, y + 32, 27, 20, 6);
+    rr(c, PX + 24 + i * 33, y + 27, 27, 19, 6);
     c.fillStyle = i < b.heat ? (i >= 6 ? '#e85d04' : '#f2b705') : '#e8dcc0'; c.fill();
-    if (i < b.heat) text('🌶', PX + 37.5 + i * 33, y + 42.5, 13, '#fff', 'center');
+    if (i < b.heat) text('🌶', PX + 37.5 + i * 33, y + 37, 12.5, '#fff', 'center');
   }
-  y += 74;
+  y += 60;
   // morale / freshness / forces
-  text(`💪 MORALE ${b.morale}`, PX + 24, y + 10, 14.5, '#2b1c08', 'left', 900);
-  bar(PX + 130, y + 3, 96, 13, b.morale / 100, b.morale >= 80 ? '#2e9e6b' : b.morale < 35 ? '#e23b2e' : '#f2b705');
-  text(`🥬 FRESH ${b.freshness}%`, PX + 238, y + 10, 14.5, '#2b1c08', 'left', 900);
-  y += 26;
-  const allies = E.alive(b, 'ally').length, foes = E.alive(b, 'foe').length;
+  text(`💪 MORALE ${b.morale}`, PX + 24, y + 9, 14.5, '#2b1c08', 'left', 900);
+  bar(PX + 130, y + 2, 96, 13, b.morale / 100, b.morale >= 80 ? '#2e9e6b' : b.morale < 35 ? '#e23b2e' : '#f2b705');
+  text(`🥬 FRESH ${b.freshness}%`, PX + 238, y + 9, 14.5, '#2b1c08', 'left', 900);
+  y += 24;
+  const allies = E.alive(b, 'ally').length;
   const stallsUp = b.stalls.filter((s) => s.hp > 0).length;
-  text(`🛡 Defenders ${allies}/6`, PX + 24, y + 10, 15, '#0e7c5b', 'left', 900);
-  text(`🐀 Pests ${foes}/${b.map.foes.length}`, PX + 160, y + 10, 15, '#b3261e', 'left', 900);
-  text(`🏪 Stalls ${stallsUp}/${b.stalls.length}`, PX + 262, y + 10, 15, '#8a4d08', 'left', 900);
-  y += 30;
-  // log
-  panel(PX + 12, y, PW - 24, BY + 560 - y - 10, '#fdf6e3');
-  text('📜 BATTLE LOG', PX + 24, y + 14, 13, '#8a4d08', 'left', 900);
-  b.log.slice(0, 4).forEach((line, i) => {
-    text(line.length > 47 ? line.slice(0, 47) + '…' : line, PX + 24, y + 36 + i * 19, 13, '#4a3510', 'left', 600);
+  text(`🛡 Defenders ${allies}/6`, PX + 24, y + 9, 15, '#0e7c5b', 'left', 900);
+  text(`🐀 Pests ${foesLeft}/${b.map.foes.length}`, PX + 160, y + 9, 15, '#b3261e', 'left', 900);
+  text(`🏪 Stalls ${stallsUp}/${b.stalls.length}`, PX + 262, y + 9, 15, '#8a4d08', 'left', 900);
+  y += 26;
+  // combat log: every hit/miss explained, big enough to read at 768 wide
+  panel(PX + 12, y, PW - 24, BY + boardH - y - 8, '#fdf6e3');
+  text('📜 BATTLE LOG — why hits & misses happened', PX + 24, y + 14, 13, '#8a4d08', 'left', 900);
+  b.log.slice(0, 3).forEach((line, i) => {
+    text(line.length > 46 ? line.slice(0, 46) + '…' : line, PX + 24, y + 36 + i * 20, 14, '#4a3510', 'left', 650);
   });
 }
 
 function renderBottomBar(b) {
   const cur = E.currentUnit(b);
-  panel(16, 684, 1248, 100, '#fffaf0');
-  text(`🎯 ${b.map.objective}`, 32, 706, 18, '#0b4f4a', 'left', 900);
-  text('Blue = move · click pest = preview · click again = attack · SPACE end · 1/2/3',
-    32, 734, 14.5, '#6d4c1a', 'left', 700);
+  const foesLeft = E.alive(b, 'foe').length;
+  panel(16, 655, 1248, 132, '#fffaf0');
+  text(`🎯 ${b.map.objective} — ${foesLeft} pest${foesLeft === 1 ? '' : 's'} left`, 32, 678, 19, '#0b4f4a', 'left', 900);
+  // overlay legend with real swatches: MOVE blue / RANGE red dashed
+  c.fillStyle = 'rgba(29,127,184,0.45)'; c.fillRect(32, 698, 26, 20);
+  c.strokeStyle = 'rgba(11,61,92,0.85)'; c.lineWidth = 2; c.strokeRect(32, 698, 26, 20);
+  circle(c, 45, 708, 4, 'rgba(11,61,92,0.8)');
+  text('MOVE', 66, 708.5, 16, '#0b3d5c', 'left', 900);
+  c.strokeStyle = 'rgba(179,38,30,0.9)'; c.lineWidth = 3; c.setLineDash([6, 4]);
+  c.strokeRect(140, 698, 26, 20); c.setLineDash([]);
+  text('RANGE', 174, 708.5, 16, '#b3261e', 'left', 900);
+  text('click pest = forecast · click again = attack · SPACE end · 1/2/3', 262, 708.5, 14.5, '#6d4c1a', 'left', 700);
   const terrain = TERRAIN[b.terrain[G.cursor.y][G.cursor.x]];
-  text(`Cursor: ${terrain.name} — ${terrain.desc}`, 32, 760, 14, '#4a3510', 'left', 700);
+  text(`Cursor: ${terrain.name} — ${terrain.desc}`, 32, 740, 14.5, '#4a3510', 'left', 700);
+  text('6 classes · 12 mornings · 6 pest kinds · 8 gear · 3 difficulties', 32, 766, 13.5, '#8a6a35', 'left', 700);
   const allyTurn = cur && cur.side === 'ally' && !b.result;
   const cls = allyTurn ? CLASSES.find((k) => k.id === cur.classId) : null;
-  button(760, 700, 118, 66, G.target ? '⚔ ATTACK!' : '⚔ ATTACK', () => { if (G.target) confirmAttack(); },
-    { disabled: !allyTurn || G.acted || !G.target, color: '#b3261e', stroke: '#7c1408', size: 16 });
-  button(886, 700, 140, 66, cls ? `★ ${cls.ability.split(' ')[0].toUpperCase()}` : '★ ABILITY', pressAbility,
-    { disabled: !allyTurn || G.acted || (cur && cur.cooldown > 0), color: '#7c3aed', stroke: '#4c1d95', size: 15 });
-  button(1034, 700, 118, 66, `🌶 BURST ${b.heat}/6`, pressBurst,
-    { disabled: !allyTurn || G.acted || b.heat < 6, color: '#e85d04', stroke: '#9a3d02', size: 15 });
-  button(1160, 700, 88, 66, 'END ▶', endActivation,
-    { disabled: !allyTurn, color: '#0b4f4a', stroke: '#06332f', size: 16 });
+  button(760, 672, 118, 92, G.target ? '⚔ ATTACK!' : '⚔ ATTACK', () => { if (G.target) confirmAttack(); },
+    { disabled: !allyTurn || G.acted || !G.target, color: '#b3261e', stroke: '#7c1408', size: 17 });
+  button(886, 672, 140, 92, cls ? `★ ${cls.ability.split(' ')[0].toUpperCase()}` : '★ ABILITY', pressAbility,
+    { disabled: !allyTurn || G.acted || (cur && cur.cooldown > 0), color: '#7c3aed', stroke: '#4c1d95', size: 16 });
+  button(1034, 672, 118, 92, `🌶 BURST ${b.heat}/6`, pressBurst,
+    { disabled: !allyTurn || G.acted || b.heat < 6, color: '#e85d04', stroke: '#9a3d02', size: 16 });
+  button(1160, 672, 88, 92, 'END ▶', endActivation,
+    { disabled: !allyTurn, color: '#0b4f4a', stroke: '#06332f', size: 17 });
 }
 
 function renderEndOverlay(b) {
@@ -756,7 +803,7 @@ function renderTitle() {
   text("MIMI'S MARKET", 640, 168, 74, '#0b4f4a', 'center', 900);
   text('DEFENSE', 640, 240, 74, '#e85d04', 'center', 900);
   text('Bright morning-market grid tactics: 1 cat captain, 6 classes, 12 mornings, 1 Raja Tikus.', 640, 292, 20, '#4a3510', 'center', 800);
-  text('SAMBAL HEAT → CHAIN BURST: allies beside you add +2 dmg each — preview shows the exact math before you strike.', 640, 322, 17, '#b3261e', 'center', 900);
+  text('SAMBAL HEAT +1/round → CHAIN BURST: allies beside you add +2 dmg each — DMG/HIT/KO forecast before you strike.', 640, 322, 16.5, '#b3261e', 'center', 900);
   // squad row
   CLASSES.forEach((cls, i) => {
     const x = 250 + i * 156;
@@ -861,7 +908,8 @@ function renderHelp() {
     'MOVE: click a blue tile. ATTACK: click a pest in red-dashed range → exact DAMAGE PREVIEW',
     '  (base + flank/back + cover + roof + CHAIN = total, hit % named) → click again to strike.',
     '🔗 CHAIN BURST: allies standing beside the attacker add +2 dmg each and +1 Heat per chain.',
-    '🌶 SAMBAL HEAT: hits build Heat; at 6+, BURST (key 3) burns every pest within 2 of a target.',
+    '🌶 SAMBAL HEAT: +1 every round, hits/chains build more; at 6+, BURST (key 3) burns',
+    '  every pest within 2 of a target. The red banner forecasts the clock.',
     '★ ABILITIES (key 2): Rally heal · Sambal Bomb AoE · Broom push · Basket shield ·',
     '  Fish slow · Double Sling. Cooldown 3 rounds.',
     'TERRAIN: stall = cover + blocks shots · crates = cover · roof = +1 range/+15% hit ·',
@@ -948,7 +996,7 @@ function shotCover() {
   G.moved = false; G.acted = false; G.mode = 'move';
   G.target = rat;
   G.cursor = { x: 5, y: 3 };
-  b.log = ['🎯 Defend the stalls: rout pests, lose <2 stalls.', 'Mimi flanked the rat — 2 allies in chain range!', 'Sari Sambal Bomb splashed the monkey. Heat 7/10.', 'Rat smashes a stall for 5! Stall 13/18.'];
+  b.log = ['Mimi flanked the rat — CHAIN ×2 ready!', 'Crow missed Kiki — stall cover -20%.', 'Rat smashes a stall for 5! Stall 13/18.'];
   const stall = b.stalls[0]; if (stall) stall.hp = 13;
   G.lines = []; // preview chain arcs draw the ally links live
   spawnBurst(tileCX(5), tileCY(3), '#ff7a1a', 22);
@@ -971,24 +1019,24 @@ function shotBoss() {
   place(b, 'a3', 4, 4, 30, 'E');
   place(b, 'a4', 2, 4, 19, 'E');
   place(b, 'a5', 2, 1, 11, 'E');
-  const boss = place(b, 'e0', 5, 3, 46, 'S');
-  place(b, 'e1', 7, 1, 13, 'W');
-  place(b, 'e2', 8, 2, 8, 'W');
-  place(b, 'e3', 6, 4, 15, 'W');
+  const boss = place(b, 'e0', 7, 3, 46, 'S'); // giant Raja Tikus, burst centre
+  place(b, 'e1', 8, 2, 13, 'W');
+  place(b, 'e2', 9, 3, 8, 'W');
+  place(b, 'e3', 7, 5, 15, 'W');
   const dead = place(b, 'e4', 9, 6, 13, 'W'); if (dead) dead.hp = 0;
   b.queue = ['a0', 'e2', 'a5', 'a1', 'e3', 'a2', 'e0', 'a4', 'e1', 'a3'];
   b.turnIdx = 0;
   for (const u of b.units) u.done = false;
-  G.target = boss; G.cursor = { x: 5, y: 3 }; G.mode = 'burst';
-  b.log = ['🎯 Defeat RAJA TIKUS, King of Rats.', 'RAJA TIKUS at 46 HP — Heat FULL 10/10!', 'Heat full: SAMBAL BURST preview open (key 3).', 'The King roars — morale holds at 88.'];
+  G.target = boss; G.cursor = { x: 7, y: 3 }; G.mode = 'burst';
+  b.log = ['RAJA TIKUS at 46 HP — Heat FULL 10/10!', 'Monkey missed Nenek — basket shield held.', 'Burst preview: 4 pests in the splash.'];
   G.lines = ['a1', 'a3'].map((uid) => {
     const u = b.units.find((v) => v.uid === uid);
-    return { x1: tileCX(u.x), y1: tileCY(u.y), x2: tileCX(5), y2: tileCY(3), ttl: 999999 };
+    return { x1: tileCX(u.x), y1: tileCY(u.y), x2: tileCX(7), y2: tileCY(3), ttl: 999999 };
   });
-  spawnBurst(tileCX(5), tileCY(3), '#ff7a1a', 40);
-  spawnBurst(tileCX(5), tileCY(3), '#ffd94d', 24);
+  spawnBurst(tileCX(7), tileCY(3), '#ff7a1a', 40);
+  spawnBurst(tileCX(7), tileCY(3), '#ffd94d', 24);
   G.floaters = [
-    { x: tileCX(5) + 66, y: tileCY(3) - 114, str: 'BURST -5', color: '#b3261e', ttl: 999999, size: 32, still: true },
+    { x: tileCX(7) + 30, y: tileCY(3) - 126, str: 'BURST -5', color: '#b3261e', ttl: 999999, size: 32, still: true },
     { x: tileCX(3), y: tileCY(3) + 4, str: 'CHAIN ×2', color: '#e85d04', ttl: 999999, size: 21, still: true },
   ];
 }

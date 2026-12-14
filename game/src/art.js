@@ -102,16 +102,24 @@ export function drawUnitFigure(c, unit, cx, cy, s, t = 0) {
       circle(c, 22.5 * u, -19 * u, 3.5 * u, '#8d8d8d');
       break;
     }
-    case 'rat': case 'boss': { // rat / Raja Tikus: long tail, ears, crown for boss
-      const k = unit.classId === 'boss' ? 1.45 : 1;
+    case 'rat': case 'boss': { // rat / Raja Tikus: long tail, ears, crown + robe for boss
+      const boss = unit.classId === 'boss';
+      const k = boss ? 1.45 : 1;
+      const fur = boss ? '#8a93a1' : col; // grey rat fur, purple only on the robe
       c.scale(k, k);
+      if (boss) { // royal robe flaring behind the body
+        c.beginPath();
+        c.moveTo(-13 * u, -6 * u); c.lineTo(13 * u, -6 * u); c.lineTo(22 * u, 32 * u); c.lineTo(-22 * u, 32 * u);
+        c.closePath(); c.fillStyle = col; c.fill();
+        c.strokeStyle = '#ffd94d'; c.lineWidth = 2.5 * u; c.stroke();
+      }
       c.beginPath(); c.moveTo(14 * u, 26 * u);
       c.quadraticCurveTo(38 * u, 30 * u, 36 * u, 4 * u);
       c.strokeStyle = '#d9a0a8'; c.lineWidth = 4.5 * u; c.stroke();
-      c.beginPath(); c.ellipse(0, 14 * u, 19 * u, 15 * u, 0, 0, Math.PI * 2); c.fillStyle = col; c.fill();
-      circle(c, -8 * u, -8 * u, 8 * u, col); circle(c, 8 * u, -8 * u, 8 * u, col);
+      c.beginPath(); c.ellipse(0, 14 * u, 19 * u, 15 * u, 0, 0, Math.PI * 2); c.fillStyle = fur; c.fill();
+      circle(c, -8 * u, -8 * u, 8 * u, fur); circle(c, 8 * u, -8 * u, 8 * u, fur);
       circle(c, -8 * u, -8 * u, 4 * u, '#e8b4bc'); circle(c, 8 * u, -8 * u, 4 * u, '#e8b4bc');
-      c.beginPath(); c.ellipse(0, -2 * u, 14 * u, 12 * u, 0, 0, Math.PI * 2); c.fillStyle = col; c.fill();
+      c.beginPath(); c.ellipse(0, -2 * u, 14 * u, 12 * u, 0, 0, Math.PI * 2); c.fillStyle = fur; c.fill();
       tri(c, -7 * u, 4 * u, 7 * u, 4 * u, 0, 15 * u, '#aab2bb');
       circle(c, 0, 13 * u, 3 * u, '#d94f70');
       circle(c, -6 * u, -4 * u, 2.6 * u, '#b3261e'); circle(c, 6 * u, -4 * u, 2.6 * u, '#b3261e');
@@ -122,7 +130,7 @@ export function drawUnitFigure(c, unit, cx, cy, s, t = 0) {
         tri(c, 5 * u, -19 * u, 13 * u, -30 * u, 13 * u, -16 * u, '#ffd94d');
         rr(c, -14 * u, -19 * u, 28 * u, 6 * u, 2 * u); c.fillStyle = '#f2c230'; c.fill();
         circle(c, 0, -16 * u, 3.5 * u, '#e23b2e');
-        rr(c, -16 * u, 8 * u, 32 * u, 8 * u, 3 * u); c.fillStyle = '#7c3aed'; c.fill();
+        rr(c, -16 * u, 8 * u, 32 * u, 8 * u, 3 * u); c.fillStyle = '#ffd94d'; c.fill();
       }
       break;
     }

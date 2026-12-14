@@ -59,14 +59,18 @@ export function startRound(b) {
   b.queue = alive(b).sort((p, q) => q.speed - p.speed || (p.side === 'ally' ? -1 : 1) || p.uid.localeCompare(q.uid)).map((u) => u.uid);
   b.turnIdx = 0;
   for (const u of b.units) { u.done = false; if (u.cooldown > 0) u.cooldown--; if (u.slow > 0) u.slow--; }
-  if (b.round > 1 && !b.gear.has('snacks')) b.freshness = Math.max(0, b.freshness - 3);
+  if (b.round > 1) {
+    // The sambal clock: Heat rises +1 every round, so BURST is always coming.
+    b.heat = Math.min(10, b.heat + 1);
+    if (!b.gear.has('snacks')) b.freshness = Math.max(0, b.freshness - 3);
+  }
 }
 
 export function advanceTurn(b) {
   const cur = currentUnit(b);
   if (cur) cur.done = true;
   do { b.turnIdx++; } while (b.turnIdx < b.queue.length && !(b.units.find((u) => u.uid === b.queue[b.turnIdx])?.hp > 0));
-  if (b.turnIdx >= b.queue.length) { b.round++; startRound(b); log(b, `— Round ${b.round} · freshness ${b.freshness}% —`); }
+  if (b.turnIdx >= b.queue.length) { b.round++; startRound(b); log(b, `— Round ${b.round}: Heat +1 → ${b.heat}/10 · fresh ${b.freshness}% —`); }
   checkEnd(b);
   return currentUnit(b);
 }
@@ -150,20 +154,21 @@ export function chainAllies(b, attacker) {
 // Exact damage preview: every modifier named, so a miss always has a reason.
 export function forecastAttack(b, attacker, target) {
   const lines = [];
+  const hitParts = ['base 85%'];
   let dmg = attacker.dmg;
   lines.push(`base ${attacker.dmg}`);
   const face = facingBonus(attacker, target);
   if (face.dmg) { dmg += face.dmg; lines.push(face.label); }
   let hit = 85;
-  if (face.hit) hit += face.hit;
+  if (face.hit) { hit += face.hit; hitParts.push(`${face.label.split(' ')[0].toLowerCase()} +${face.hit}%`); }
   const cover = coverOf(b, attacker, target);
-  if (cover) { hit -= 20; dmg = Math.max(1, dmg - 2); lines.push(`${cover} -20%/-2`); }
-  if (terrainAt(b, attacker.x, attacker.y) === 'R') { hit += 15; dmg += 1; lines.push('roof +15%/+1'); }
-  if (terrainAt(b, target.x, target.y) === 'R') { hit -= 10; lines.push('target on roof -10%'); }
+  if (cover) { hit -= 20; dmg = Math.max(1, dmg - 2); lines.push(`${cover} -20%/-2`); hitParts.push(`${cover} -20%`); }
+  if (terrainAt(b, attacker.x, attacker.y) === 'R') { hit += 15; dmg += 1; lines.push('roof +15%/+1'); hitParts.push('roof +15%'); }
+  if (terrainAt(b, target.x, target.y) === 'R') { hit -= 10; lines.push('target on roof -10%'); hitParts.push('target roof -10%'); }
   if (attacker.side === 'ally') {
     if (b.morale >= 80) { dmg += 1; lines.push('morale high +1'); }
-    if (b.morale < 35) { hit -= 10; lines.push('morale low -10%'); }
-    if (attacker.range > 1 && b.gear.has('glasses')) { hit += 10; lines.push('glasses +10%'); }
+    if (b.morale < 35) { hit -= 10; lines.push('morale low -10%'); hitParts.push('morale low -10%'); }
+    if (attacker.range > 1 && b.gear.has('glasses')) { hit += 10; lines.push('glasses +10%'); hitParts.push('glasses +10%'); }
   }
   const chain = chainAllies(b, attacker);
   const perChain = 2 + (b.gear.has('banner') ? 1 : 0);
@@ -174,6 +179,10 @@ export function forecastAttack(b, attacker, target) {
   const kill = total >= target.hp + target.shield;
   return {
     dmg, chainDmg, total, hit, cover, chain, kill,
+    // KO chance is exact: a landed hit KOs iff total >= HP+shield.
+    koChance: kill ? hit : 0,
+    dmgMath: lines.join(' + '),
+    hitMath: hitParts.join(' '),
     math: `${lines.join(' + ')} = ${total} dmg · ${hit}% hit${kill ? ' · KO!' : ''}`,
     missReason: cover ? `${cover} (-20%)` : terrainAt(b, target.x, target.y) === 'R' ? 'roof height (-10%)' : 'dodged the swing',
   };
