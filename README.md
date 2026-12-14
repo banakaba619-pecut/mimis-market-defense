@@ -32,9 +32,14 @@ bright Indonesian morning market from rats, crows, monkeys, boars and snakes —
   damage (`⚔ Mimi -6`, `⚔ STALL -5`), red target lines mark the threatened
   tile, and the ⏭ NEXT strip names the next two pests in turn order and their
   targets. A giant objective banner above the board counts live
-  (`DEFEND 5 STALLS · ROUT 5 PESTS`); scale chips (6 classes · 12 mornings ·
-  6 pests) sit in the top HUD; a chain kill pops a big KO! banner with a
-  particle burst; morning mist and angled sun rays drift over the market,
+  (`DEFEND 5 STALLS · ROUT 5 PESTS`) beside a `MAP 3 · ★★★ TARGET` chip;
+  the nearest pest's attack range is a labelled transparent-red overlay
+  (`RAT RANGE 1`). A giant SCORE pill in the top HUD carries the live star
+  target (win ★ · 5 standing ★ · win by round 6 stall-safe ★ — the exact
+  conditions the engine awards); scale chips (6 classes · 12 mornings ·
+  6 pests) sit beside it; a chain kill pops a big KO! banner with a
+  particle burst, squad level-ups (maps 5 and 9) ring Mimi in gold stars;
+  morning mist and angled sun rays drift over the market,
   and Mimi leans in with a raised claw when previewing a chain strike.
   Defend maps: lose 2 stalls and you lose.
 - **Campaign** — 12 named mornings with a mini-map in the battle panel

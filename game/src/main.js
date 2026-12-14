@@ -16,7 +16,7 @@ const G = {
   screen: 'title', difficulty: 1, gold: 120, gear: [], unlocked: 1,
   stars: Array(12).fill(0), totalScore: 0, ledger: ['Market opens 05:40 — squad assembled.'],
   battle: null, mapIndex: 0, target: null, mode: 'move', moved: false, acted: false,
-  cursor: { x: 0, y: 3 }, hover: null, particles: [], floaters: [], lines: [], koBanner: null,
+  cursor: { x: 0, y: 3 }, hover: null, particles: [], floaters: [], lines: [], koBanner: null, starFx: null,
   buttons: [], busyUntil: 0, foeTimer: 0, paused: false, help: false, t: 0, endShown: false,
 };
 
@@ -49,8 +49,44 @@ const tileCY = (y) => BY + y * TH + TH / 2;
 const CLASS_BADGE = { mimi: '🐱', sari: '🌶', bimo: '🧹', nenek: '🧺', dedi: '🐟', kiki: '🎯',
   rat: '🐀', crow: '🐦', monkey: '🐒', boar: '🐗', snake: '🐍', boss: '👑' };
 const FOE_TIER = { rat: 1, crow: 1, monkey: 2, snake: 2, boar: 2, boss: 3 };
+const allyLevelForMap = (mapIndex) => Math.min(3, 1 + Math.floor(mapIndex / 4));
 function unitLevel(b, u) {
-  return u.side === 'ally' ? Math.min(3, 1 + Math.floor(b.mapIndex / 4)) : (FOE_TIER[u.classId] || 1);
+  return u.side === 'ally' ? allyLevelForMap(b.mapIndex) : (FOE_TIER[u.classId] || 1);
+}
+
+// Live star forecast, mirroring engine checkEnd exactly: 1 star for the win,
+// +1 with 5+ defenders standing, +1 for a win by round 6 with no stall lost.
+// No score thresholds exist in the engine, so the HUD shows these real
+// conditions instead of an invented "next star at X points".
+function starForecast(b) {
+  const standing = E.alive(b, 'ally').length;
+  const stallsLost = b.stalls.filter((s) => s.hp <= 0).length;
+  const fast = b.round <= 6 && stallsLost === 0;
+  const projected = 1 + (standing >= 5 ? 1 : 0) + (fast ? 1 : 0);
+  const stars = '★'.repeat(projected) + '☆'.repeat(3 - projected);
+  let label;
+  if (b.result) label = b.result.win ? `${'★'.repeat(b.result.stars)}${'☆'.repeat(3 - b.result.stars)} EARNED` : '☆☆☆ DEFEAT';
+  else if (projected === 3) label = `${stars} TARGET · WIN BY RND 6`;
+  else if (standing < 5 && fast) label = `${stars} MAX · SQUAD STAR LOST`;
+  else if (standing >= 5 && stallsLost > 0) label = `${stars} MAX · STALL STAR LOST`;
+  else if (standing >= 5) label = `${stars} MAX · FAST STAR GONE`;
+  else label = `${stars} MAX · WIN FOR 1★`;
+  return { projected, standing, stallsLost, fast, stars, label,
+    chip: `MAP ${G.mapIndex + 1} · ${stars} ${projected === 3 ? 'TARGET' : 'MAX'} · ${b.map.time}` };
+}
+
+// The nearest pest to the active defender (or the active pest itself on its
+// turn) and its real attack tiles from the engine — range, roof bonus and
+// line-of-sight included, never a hand-drawn diamond.
+function nearestFoeRange(b) {
+  const cur = E.currentUnit(b);
+  if (!cur || b.result) return null;
+  const foes = E.alive(b, 'foe');
+  if (!foes.length) return null;
+  const foe = cur.side === 'foe' ? cur
+    : foes.slice().sort((p, q) => E.dist(cur, p) - E.dist(cur, q) || p.uid.localeCompare(q.uid))[0];
+  const short = { rat: 'RAT', crow: 'CROW', monkey: 'MONKEY', boar: 'BOAR', snake: 'SNAKE', boss: 'RAJA' }[foe.classId] || foe.name.toUpperCase();
+  return { foe, tiles: E.attackTiles(b, foe), label: `${short} RANGE ${E.effectiveRange(b, foe)}` };
 }
 
 // Glowing lightning arc between two points — the CHAIN BURST link made visible.
@@ -194,9 +230,19 @@ function startMap(i) {
   G.battle = E.createBattle(i, { seed, difficulty: G.difficulty, gear: G.gear });
   G.screen = 'battle'; G.target = null; G.mode = 'move';
   G.moved = false; G.acted = false; G.endShown = false; G.paused = false;
-  G.particles = []; G.floaters = []; G.lines = []; G.koBanner = null;
+  G.particles = []; G.floaters = []; G.lines = []; G.koBanner = null; G.starFx = null;
   const cur = E.currentUnit(G.battle);
   if (cur) G.cursor = { x: cur.x, y: cur.y };
+  // Level-up star burst: squad level rises entering maps 5 and 9 (the same
+  // unitLevel the name labels show), celebrated on Mimi with a star ring.
+  const level = allyLevelForMap(i);
+  if (i > 0 && level > allyLevelForMap(i - 1)) {
+    const mimi = G.battle.units.find((u) => u.classId === 'mimi');
+    G.starFx = { uid: mimi.uid, level, ttl: 2200, still: false };
+    G.floaters.push({ x: tileCX(mimi.x), y: tileCY(mimi.y) - 82,
+      str: `LEVEL UP! Lv${level} ${'★'.repeat(level)}`, color: '#b8860b', ttl: 2200, size: 25 });
+    spawnBurst(tileCX(mimi.x), tileCY(mimi.y) - 10, '#ffd94d', 30);
+  }
   sfx.turn();
 }
 function finishBattle() {
@@ -346,6 +392,7 @@ function update(ts) {
   for (const l of G.lines) l.ttl -= dt;
   G.lines = G.lines.filter((l) => l.ttl > 0);
   if (G.koBanner && !G.koBanner.still) { G.koBanner.ttl -= dt; if (G.koBanner.ttl <= 0) G.koBanner = null; }
+  if (G.starFx && !G.starFx.still) { G.starFx.ttl -= dt; if (G.starFx.ttl <= 0) G.starFx = null; }
   const b = G.battle;
   if (G.screen === 'battle' && b && !b.result && !G.paused && !G.help) {
     if (G.busyUntil && ts >= G.busyUntil) { G.busyUntil = 0; endActivation(); }
@@ -394,9 +441,16 @@ function header(title, sub) {
   } else if (sub) text(sub, 18 + titleW + 26, 32, 16, '#bfe8d8', 'left', 700);
   const b = G.battle;
   const score = G.totalScore + (G.screen === 'battle' && b && !G.endShown ? b.score : 0);
-  text(`SCORE ${score}`, 830, 30, 23, '#ffd94d', 'right', 900);
-  text(`🪙 ${G.gold} gold`, 940, 30, 19, '#fff7e0', 'right', 800);
-  text(DIFFICULTIES[G.difficulty].name, 1052, 30, 16, '#bfe8d8', 'right', 800);
+  // Giant SCORE pill: the number at banner size, with the live star target
+  // under it (real checkEnd conditions in battle, stars earned elsewhere).
+  const starLine = G.screen === 'battle' && b ? starForecast(b).label
+    : `★ ${G.stars.reduce((a, s) => a + s, 0)}/36 STARS EARNED`;
+  rr(c, 660, 4, 252, 50, 14); c.fillStyle = '#083f3a'; c.fill();
+  c.strokeStyle = '#ffd94d'; c.lineWidth = 2.5; c.stroke();
+  text(`SCORE ${score}`, 786, 21, 32, '#ffd94d', 'center', 900);
+  text(starLine, 786, 44, 12.5, '#fff3d6', 'center', 900);
+  text(`🪙 ${G.gold} gold`, 1058, 19, 17, '#fff7e0', 'right', 800);
+  text(DIFFICULTIES[G.difficulty].name, 1058, 42, 14.5, '#bfe8d8', 'right', 800);
   button(1070, 10, 58, 38, isMuted() ? '🔇' : '🔊', () => setMuted(!isMuted()), { color: '#0e7c5b', size: 18 });
   button(1136, 10, 58, 38, '? HELP', () => { G.help = true; }, { color: '#14665e', size: 14 });
   if (G.screen === 'battle') button(1202, 10, 62, 38, '❚❚', () => { G.paused = true; }, { color: '#14665e', size: 16 });
@@ -454,7 +508,13 @@ function renderObjectiveBanner(b) {
       ? `🎯 DEFEAT RAJA TIKUS · ${foes} PESTS LEFT`
       : `🎯 ROUT ${foes} PESTS · SAVE THE MARKET`;
   text(headline, 640, 153.5, 30, '#ffffff', 'center', 900);
-  text(`Map ${G.mapIndex + 1}/12 · ${b.map.time}`, 36, 153.5, 15, '#bfe8d8', 'left', 900);
+  // Campaign progress chip: live map number + star target, left of the headline.
+  const chip = starForecast(b).chip;
+  c.font = '900 15px "Segoe UI", system-ui, sans-serif';
+  const chipW = c.measureText(chip).width + 28;
+  rr(c, 24, 139, chipW, 29, 14); c.fillStyle = '#fff3d6'; c.fill();
+  c.strokeStyle = '#ffd94d'; c.lineWidth = 2.5; c.stroke();
+  text(chip, 24 + chipW / 2, 154, 15, '#0b4f4a', 'center', 900);
   text(b.map.name.toUpperCase(), 1244, 153.5, 15, '#ffd94d', 'right', 900);
 }
 
@@ -520,6 +580,20 @@ function renderBoard(b) {
   c.strokeStyle = 'rgba(179,38,30,0.85)'; c.lineWidth = 3; c.setLineDash([8, 6]);
   for (const t of rangeTiles) c.strokeRect(BX + t.x * TW + 4, BY + t.y * TH + 4, TW - 8, TH - 8);
   c.setLineDash([]);
+  // Nearest pest's attack range: transparent red fill + dashed border, low
+  // alpha so terrain and units stay readable, labelled on a free tile.
+  const foeRange = nearestFoeRange(b);
+  if (foeRange) {
+    for (const t of foeRange.tiles) {
+      c.fillStyle = 'rgba(220,38,38,0.20)';
+      c.fillRect(BX + t.x * TW + 2, BY + t.y * TH + 2, TW - 4, TH - 4);
+    }
+    c.strokeStyle = 'rgba(179,38,30,0.95)'; c.lineWidth = 3; c.setLineDash([9, 6]);
+    for (const t of foeRange.tiles) c.strokeRect(BX + t.x * TW + 6, BY + t.y * TH + 6, TW - 12, TH - 12);
+    c.setLineDash([]);
+    // The label pill itself draws last (drawFoeRangeLabel) so big figures
+    // like the boss never cover the legend text.
+  }
   // sambal spill hazards pulse orange with the real damage value (+3, engine truth)
   for (let y = 0; y < GRID_H; y++) for (let x = 0; x < GRID_W; x++) {
     if (b.terrain[y][x] !== 'H') continue;
@@ -570,6 +644,8 @@ function renderBoard(b) {
       c.restore();
     }
   }
+  // level-star halo behind the figures, so labels and HP bars stay on top
+  drawStarBurst(b);
   // units
   const sorted = E.alive(b).slice().sort((p, q) => p.y - q.y);
   for (const u of sorted) {
@@ -643,6 +719,7 @@ function renderBoard(b) {
     drawChainArc(tileCX(cur.x), tileCY(cur.y) - 8, tileCX(G.target.x), tileCY(G.target.y) - 8, G.t, 1, 1.35);
   }
   drawMorningWeather();
+  drawStarBurst(b, true); // front stars only; ring already drawn behind figures
   // name labels + level stars last, so neighbours never cover them
   for (const u of sorted) {
     const cx = tileCX(u.x), cy = tileCY(u.y);
@@ -677,6 +754,64 @@ function renderBoard(b) {
   c.globalAlpha = 1;
   drawKoBanner();
   drawPreviewCallouts(b, cur);
+  drawFoeRangeLabel(b, cur);
+}
+
+// Legend pill for the enemy-range overlay, drawn last: a free overlay tile
+// farthest from the pest, nearest the active unit, same row preferred.
+function drawFoeRangeLabel(b, cur) {
+  const foeRange = nearestFoeRange(b);
+  if (!foeRange) return;
+  const free = foeRange.tiles.filter((t) => !E.unitAt(b, t.x, t.y))
+    .sort((p, q) => E.dist(foeRange.foe, q) - E.dist(foeRange.foe, p)
+      || (cur ? E.dist(cur, p) - E.dist(cur, q) : 0)
+      || Math.abs(p.y - foeRange.foe.y) - Math.abs(q.y - foeRange.foe.y) || p.x - q.x)[0]
+    || foeRange.tiles[0];
+  if (!free) return;
+  c.font = '900 12.5px "Segoe UI", system-ui, sans-serif';
+  const w = c.measureText(foeRange.label).width + 20;
+  const lx = clamp(tileCX(free.x) - w / 2, BX + 3, BX + GRID_W * TW - w - 3);
+  const ly = BY + free.y * TH + TH - 25;
+  rr(c, lx, ly, w, 22, 11); c.fillStyle = 'rgba(179,38,30,0.94)'; c.fill();
+  c.strokeStyle = '#fffaf0'; c.lineWidth = 2; c.stroke();
+  text(foeRange.label, lx + w / 2, ly + 11.5, 12.5, '#ffffff', 'center', 900);
+}
+
+// Level-star burst: a ring of gold stars around the unit whose level just
+// rose (maps 5/9 in play; frozen on Mimi in the cover shot, tied to the
+// Lv1 ★ her name label and side panel already show). Fixed angles when
+// still, so the cover capture is deterministic.
+function drawStarBurst(b, frontStars = false) {
+  const fx = G.starFx;
+  if (!fx) return;
+  const u = b.units.find((v) => v.uid === fx.uid && v.hp > 0);
+  if (!u) return;
+  const cx = tileCX(u.x), cy = tileCY(u.y) - 6;
+  const spin = fx.still ? 0 : G.t / 700;
+  const alpha = fx.still ? 1 : clamp(fx.ttl / 600, 0, 1);
+  c.save();
+  c.globalAlpha = alpha;
+  if (!frontStars) {
+    c.beginPath(); c.ellipse(cx, cy, 64, 46, 0, 0, Math.PI * 2);
+    c.strokeStyle = 'rgba(242,183,5,0.85)'; c.lineWidth = 2.5; c.setLineDash([7, 6]); c.stroke();
+    c.setLineDash([]);
+  }
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (let i = 0; i < 10; i++) {
+    const a = spin + (i / 10) * Math.PI * 2;
+    // Front layer skips near-vertical stars: they would cover HP bars above
+    // and name labels below; side/diagonal stars carry the burst.
+    if (frontStars && Math.abs(Math.sin(a)) > 0.85) continue;
+    if (!frontStars && Math.abs(Math.sin(a)) <= 0.85) continue;
+    const rx = i % 2 ? 56 : 66, ry = i % 2 ? 40 : 48;
+    const px = cx + Math.cos(a) * rx, py = cy + Math.sin(a) * ry;
+    const size = i % 2 ? 19 : 25;
+    c.font = `900 ${size}px "Segoe UI", system-ui, sans-serif`;
+    c.lineWidth = 3.5; c.strokeStyle = 'rgba(255,250,240,0.95)';
+    c.strokeText('★', px, py);
+    c.fillStyle = '#f2b705'; c.fillText('★', px, py);
+  }
+  c.restore();
 }
 
 // Preview callouts, drawn last so nothing covers them: a giant HP number
@@ -941,8 +1076,8 @@ function renderBottomBar(b) {
   text('MOVE', 66, 708.5, 16, '#0b3d5c', 'left', 900);
   c.strokeStyle = 'rgba(179,38,30,0.9)'; c.lineWidth = 3; c.setLineDash([6, 4]);
   c.strokeRect(140, 698, 26, 20); c.setLineDash([]);
-  text('RANGE', 174, 708.5, 16, '#b3261e', 'left', 900);
-  text('click pest = forecast · click again = attack · SPACE end · 1/2/3', 262, 708.5, 14.5, '#6d4c1a', 'left', 700);
+  text('YOUR RANGE', 174, 708.5, 16, '#b3261e', 'left', 900);
+  text('click pest = forecast · click again = attack · SPACE · 1/2/3', 290, 708.5, 14.5, '#6d4c1a', 'left', 700);
   const terrain = TERRAIN[b.terrain[G.cursor.y][G.cursor.x]];
   text(`Cursor: ${terrain.name} — ${terrain.desc}`, 32, 740, 14.5, '#4a3510', 'left', 700);
   text('6 classes · 12 mornings · 6 pest kinds · 8 gear · 3 difficulties', 32, 766, 13.5, '#8a6a35', 'left', 700);
@@ -1136,7 +1271,7 @@ function renderHelp() {
   text('HOW TO DEFEND THE MARKET', 640, 132, 30, '#0b4f4a', 'center', 900);
   const lines = [
     'TURN ORDER strip (top) + ⏭ NEXT strip (panel) forecast the next two pests and their targets.',
-    'MOVE: click a blue tile. ATTACK: click a pest in red-dashed range → exact DAMAGE PREVIEW',
+    'MOVE: blue tile. ATTACK: click a pest in red-dashed range (red fill = nearest pest range)',
     '  (base + flank/back + cover + roof + CHAIN = total, hit % named) → click again to strike.',
     '🔗 CHAIN BURST: allies standing beside the attacker add +2 dmg each and +1 Heat per chain.',
     '🌶 SAMBAL HEAT: +1 every round, hits/chains build more; at 6+, BURST (key 3) burns',
@@ -1146,7 +1281,7 @@ function renderHelp() {
     'TERRAIN: stall = cover + blocks shots · crates = cover · roof = +1 range/+15% hit ·',
     '  sambal spill = 3 dmg hazard · cart = pushable blocker · spice = +morale · drain = slow.',
     'FACING ▶◀▲▼: flank +2 dmg/+10%, back +3/+15%. Intent bubbles show each pest\'s plan.',
-    'Morale ≥80: +1 dmg. Freshness fades each round. Defend maps: lose 2 stalls = defeat.',
+    'Stars: win ★ · 5 standing ★ · win by round 6 stall-safe ★. Morale ≥80: +1 dmg.',
     'Keys: Arrows/WASD cursor · ENTER confirm · SPACE end turn · 1/2/3 attack/ability/burst',
     '  H help · P pause · M mute. Seed via ?seed= — same seed, same battle.',
   ];
@@ -1234,6 +1369,8 @@ function shotCover() {
   spawnBurst(tileCX(5), tileCY(3) - 10, '#ffd94d', 26);
   // frozen KO juice: the previewed chain kill (14 dmg vs 13 HP) as a big banner
   G.koBanner = { x: tileCX(5) + 84, y: tileCY(3) - 124, str: 'KO!', ttl: 999999, chain: 2, still: true };
+  // frozen level-star burst on Mimi (Lv1 ★, as her label/panel show)
+  G.starFx = { uid: 'a0', level: unitLevel(b, b.units[0]), ttl: 999999, still: true };
   G.floaters = [
     { x: tileCX(5) - 92, y: tileCY(3) - 112, str: '-14', color: '#b3261e', ttl: 999999, size: 34, still: true },
     { x: tileCX(3), y: tileCY(3) + 42, str: 'CHAIN ×2', color: '#e85d04', ttl: 999999, size: 21, still: true },
@@ -1316,6 +1453,9 @@ window.__defense = {
         ? E.forecastAttack(b, cur, G.target).math : null,
       next: b ? nextFoeForecast(b) : null,
       koBanner: G.koBanner ? G.koBanner.str : null,
+      starForecast: b ? starForecast(b) : null,
+      enemyRange: b ? (() => { const r = nearestFoeRange(b); return r ? { label: r.label, foe: r.foe.name, tiles: r.tiles.map((t) => [t.x, t.y]) } : null; })() : null,
+      starFx: G.starFx ? { uid: G.starFx.uid, level: G.starFx.level, still: G.starFx.still } : null,
       stars: G.stars.slice(), unlocked: G.unlocked,
     };
   },
