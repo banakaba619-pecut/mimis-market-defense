@@ -16,7 +16,7 @@ const G = {
   screen: 'title', difficulty: 1, gold: 120, gear: [], unlocked: 1,
   stars: Array(12).fill(0), totalScore: 0, ledger: ['Market opens 05:40 — squad assembled.'],
   battle: null, mapIndex: 0, target: null, mode: 'move', moved: false, acted: false,
-  cursor: { x: 0, y: 3 }, hover: null, particles: [], floaters: [], lines: [],
+  cursor: { x: 0, y: 3 }, hover: null, particles: [], floaters: [], lines: [], koBanner: null,
   buttons: [], busyUntil: 0, foeTimer: 0, paused: false, help: false, t: 0, endShown: false,
 };
 
@@ -158,7 +158,7 @@ function startMap(i) {
   G.battle = E.createBattle(i, { seed, difficulty: G.difficulty, gear: G.gear });
   G.screen = 'battle'; G.target = null; G.mode = 'move';
   G.moved = false; G.acted = false; G.endShown = false; G.paused = false;
-  G.particles = []; G.floaters = []; G.lines = [];
+  G.particles = []; G.floaters = []; G.lines = []; G.koBanner = null;
   const cur = E.currentUnit(G.battle);
   if (cur) G.cursor = { x: cur.x, y: cur.y };
   sfx.turn();
@@ -198,6 +198,15 @@ function applyEvents(events) {
       G.floaters.push({ x: tileCX(ev.target.x), y: tileCY(ev.target.y) - 44, str: `-${ev.dmg}`, color: '#b3261e', ttl: 1300, size: 26 });
       if (ev.chain) { sfx.chain(); G.floaters.push({ x: tileCX(ev.target.x), y: tileCY(ev.target.y) - 74, str: `CHAIN ×${ev.chain}!`, color: '#e85d04', ttl: 1400, size: 22 }); }
       else sfx.hit();
+      // KO juice: a kill (chain kills biggest) bursts particles + a big KO! banner.
+      if (ev.target.hp <= 0) {
+        const kx = tileCX(ev.target.x), ky = tileCY(ev.target.y) - 10;
+        spawnBurst(kx, ky, '#ffd94d', ev.chain ? 34 : 22);
+        spawnBurst(kx, ky, '#ff7a1a', ev.chain ? 30 : 18);
+        spawnBurst(kx, ky, '#ffffff', 16);
+        G.koBanner = { x: kx, y: ky - 62, str: ev.chain ? `CHAIN KO!` : 'KO!', ttl: 1600, chain: ev.chain || 0 };
+        sfx.burst();
+      }
     } else if (ev.type === 'miss') {
       G.floaters.push({ x: tileCX(ev.target.x), y: tileCY(ev.target.y) - 46, str: 'MISS', color: '#5b5344', ttl: 1300, size: 24 });
       G.floaters.push({ x: tileCX(ev.target.x), y: tileCY(ev.target.y) - 72, str: ev.reason, color: '#5b5344', ttl: 1500, size: 15 });
@@ -300,6 +309,7 @@ function update(ts) {
   G.floaters = G.floaters.filter((f) => f.ttl > 0);
   for (const l of G.lines) l.ttl -= dt;
   G.lines = G.lines.filter((l) => l.ttl > 0);
+  if (G.koBanner && !G.koBanner.still) { G.koBanner.ttl -= dt; if (G.koBanner.ttl <= 0) G.koBanner = null; }
   const b = G.battle;
   if (G.screen === 'battle' && b && !b.result && !G.paused && !G.help) {
     if (G.busyUntil && ts >= G.busyUntil) { G.busyUntil = 0; endActivation(); }
@@ -332,8 +342,20 @@ function render() {
 function header(title, sub) {
   c.fillStyle = '#0b4f4a'; c.fillRect(0, 0, W, 58);
   c.fillStyle = '#e23b2e'; c.fillRect(0, 58, W, 5);
-  text(title, 18, 30, 27, '#fff7e0', 'left', 900);
-  if (sub) text(sub, 18 + c.measureText(title).width + 26, 32, 16, '#bfe8d8', 'left', 700);
+  text(title, 18, 30, 26, '#fff7e0', 'left', 900);
+  const titleW = c.measureText(title).width;
+  if (G.screen === 'battle') {
+    // Scale chips in the top HUD: the game's honest size, readable at a glance.
+    let cx = 18 + titleW + 20;
+    c.font = '900 12px "Segoe UI", system-ui, sans-serif';
+    for (const label of ['6 CLASSES', '12 MORNINGS', '6 PESTS']) {
+      const w = c.measureText(label).width + 16;
+      rr(c, cx, 17, w, 25, 12); c.fillStyle = '#fff3d6'; c.fill();
+      c.strokeStyle = '#f2b705'; c.lineWidth = 2; c.stroke();
+      text(label, cx + w / 2, 30, 12, '#0b4f4a', 'center', 900);
+      cx += w + 6;
+    }
+  } else if (sub) text(sub, 18 + titleW + 26, 32, 16, '#bfe8d8', 'left', 700);
   const b = G.battle;
   const score = G.totalScore + (G.screen === 'battle' && b && !G.endShown ? b.score : 0);
   text(`SCORE ${score}`, 830, 30, 23, '#ffd94d', 'right', 900);
@@ -572,129 +594,213 @@ function renderBoard(b) {
     c.fillStyle = f.color; c.fillText(f.str, f.x, f.y);
   }
   c.globalAlpha = 1;
+  drawKoBanner();
+}
+
+// Next-enemy forecast: the next two pests in turn order and exactly whom/what
+// each one intends to hit — read live from foeIntent, never invented.
+function nextFoeForecast(b) {
+  const short = { rat: 'Rat', crow: 'Crow', monkey: 'Monkey', boar: 'Boar', snake: 'Snake', boss: 'RAJA TIKUS' };
+  const out = [];
+  for (let i = b.turnIdx + 1; i < b.queue.length && out.length < 2; i++) {
+    const u = b.units.find((v) => v.uid === b.queue[i]);
+    if (!u || u.hp <= 0 || u.side !== 'foe') continue;
+    const intent = E.foeIntent(b, u);
+    let dest = '…';
+    if (intent.kind === 'attack') dest = `${intent.target.name} -${intent.dmg}`;
+    else if (intent.kind === 'stall') dest = `Stall ${b.stalls.indexOf(intent.stall) + 1} -${u.dmg}`;
+    else if (intent.kind === 'move') dest = intent.target.name;
+    out.push(`${short[u.classId] || u.name} → ${dest}`);
+  }
+  return out;
+}
+
+// Campaign mini-map: all 12 mornings, stars earned, current morning ringed,
+// locked mornings grey — straight from G.stars / G.unlocked / G.mapIndex.
+function renderCampaignMiniMap(x, y, w) {
+  const totalStars = G.stars.reduce((a, s) => a + s, 0);
+  panel(x, y, w, 58, '#fdf6e3');
+  text(`CAMPAIGN · Map ${G.mapIndex + 1}/12 · ${G.battle ? G.battle.map.time : ''}`, x + 12, y + 11, 13, '#0b4f4a', 'left', 900);
+  text(`★ ${totalStars}/36`, x + w - 12, y + 11, 13, '#b8860b', 'right', 900);
+  // winding path through the 12 nodes (6 across, snake back)
+  const pos = MAPS.map((m, i) => {
+    const col = i % 6, row = Math.floor(i / 6);
+    return { x: x + 30 + (row === 0 ? col : 5 - col) * ((w - 60) / 5), y: y + (row === 0 ? 29 : 48) };
+  });
+  c.strokeStyle = 'rgba(138,77,8,0.5)'; c.lineWidth = 3; c.setLineDash([5, 4]);
+  c.beginPath();
+  pos.forEach((p, i) => { if (i === 0) c.moveTo(p.x, p.y); else c.lineTo(p.x, p.y); });
+  c.stroke(); c.setLineDash([]);
+  MAPS.forEach((m, i) => {
+    const p = pos[i];
+    const locked = i >= G.unlocked, current = i === G.mapIndex, boss = i === 11;
+    circle(c, p.x, p.y, 9.5, locked ? '#cfc4ae' : boss ? '#7c3aed' : G.stars[i] ? '#0e7c5b' : '#fffaf0');
+    c.beginPath(); c.arc(p.x, p.y, 9.5, 0, Math.PI * 2);
+    c.strokeStyle = current ? '#e85d04' : locked ? '#a89a7d' : '#0b4f4a';
+    c.lineWidth = current ? 3.5 : 1.6; c.stroke();
+    text(boss && !locked ? '👑' : `${i + 1}`, p.x, p.y + 0.5, boss && !locked ? 10 : 10.5,
+      locked ? '#8a7d63' : G.stars[i] || boss ? '#ffffff' : '#0b4f4a', 'center', 900);
+    if (G.stars[i]) text('★'.repeat(G.stars[i]), p.x + 12, p.y + 0.5, 9.5, '#e8a00c', 'left', 900);
+    if (current) text('▼', p.x, p.y - 15, 10, '#e85d04', 'center', 900);
+  });
+}
+
+// Big KO! banner with a starburst — pops on a kill, frozen in the cover shot.
+function drawKoBanner() {
+  const k = G.koBanner;
+  if (!k) return;
+  const pop = k.still ? 1 : clamp((1600 - k.ttl) / 160, 0, 1);
+  const scale = 0.6 + 0.4 * pop;
+  c.save();
+  c.translate(k.x, k.y); c.scale(scale, scale);
+  c.globalAlpha = k.still ? 1 : clamp(k.ttl / 500, 0, 1);
+  // starburst rays behind the pill
+  c.fillStyle = 'rgba(255,183,3,0.85)';
+  c.beginPath();
+  const rays = 12, R1 = 86, R2 = 58;
+  for (let i = 0; i < rays * 2; i++) {
+    const a = (i / (rays * 2)) * Math.PI * 2 + G.t / 900;
+    const r = i % 2 ? R2 : R1;
+    const px = Math.cos(a) * r, py = Math.sin(a) * r * 0.52;
+    if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+  }
+  c.closePath(); c.fill();
+  c.strokeStyle = '#e85d04'; c.lineWidth = 3; c.stroke();
+  const grad = c.createLinearGradient(-70, 0, 70, 0);
+  grad.addColorStop(0, '#b3261e'); grad.addColorStop(0.55, '#e23b2e'); grad.addColorStop(1, '#e85d04');
+  rr(c, -72, -27, 144, 54, 16); c.fillStyle = grad; c.fill();
+  c.strokeStyle = '#fffaf0'; c.lineWidth = 4; c.stroke();
+  text(k.str, 0, 2, k.str.length > 4 ? 30 : 40, '#ffffff', 'center', 900);
+  c.restore();
 }
 
 function renderSidePanel(b) {
   const cur = E.currentUnit(b);
   const boardH = GRID_H * TH;
   panel(PX, BY, PW, boardH);
-  let y = BY + 10;
+  let y = BY + 8;
   const foesLeft = E.alive(b, 'foe').length;
-  // objective + enemies-left chip
-  rr(c, PX + 12, y, PW - 24, 42, 10); c.fillStyle = '#0b4f4a'; c.fill();
-  text('🎯 OBJECTIVE', PX + 24, y + 13, 13.5, '#ffd94d', 'left', 900);
-  rr(c, PX + PW - 104, y + 6, 80, 20, 10); c.fillStyle = '#b3261e'; c.fill();
-  text(`🐀 ${foesLeft} LEFT`, PX + PW - 64, y + 16.5, 13.5, '#ffffff', 'center', 900);
-  text(b.map.objective, PX + 24, y + 31, 15, '#ffffff', 'left', 800);
-  y += 48;
-  // current unit card (compact — the preview below is the giant element)
+  rr(c, PX + 12, y, PW - 24, 38, 10); c.fillStyle = '#0b4f4a'; c.fill();
+  text('🎯 OBJECTIVE', PX + 24, y + 11, 13, '#ffd94d', 'left', 900);
+  rr(c, PX + PW - 104, y + 4, 80, 19, 9); c.fillStyle = '#b3261e'; c.fill();
+  text(`🐀 ${foesLeft} LEFT`, PX + PW - 64, y + 14, 13, '#ffffff', 'center', 900);
+  text(b.map.objective, PX + 24, y + 28, 14.5, '#ffffff', 'left', 800);
+  y += 44;
+  // next-enemy forecast strip: two pests ahead in turn order, real intents
+  const next = nextFoeForecast(b);
+  rr(c, PX + 12, y, PW - 24, 29, 9);
+  const ngrad = c.createLinearGradient(PX, 0, PX + PW, 0);
+  ngrad.addColorStop(0, '#7c1408'); ngrad.addColorStop(1, '#b3261e');
+  c.fillStyle = ngrad; c.fill();
+  c.strokeStyle = '#ffd94d'; c.lineWidth = 1.6; c.stroke();
+  text(next.length ? `⏭ NEXT: ${next.join('  ·  ')}` : '⏭ NEXT: no pests left — finish it!',
+    PX + 24, y + 15, 14.5, '#ffffff', 'left', 900);
+  y += 35;
   const show = cur;
   if (show) {
-    panel(PX + 12, y, PW - 24, 72, show.side === 'ally' ? '#eaf7ee' : '#fdecea', show.side === 'ally' ? '#0e7c5b' : '#b3261e');
-    drawUnitFigure(c, show, PX + 50, y + 38, show.classId === 'boss' ? 86 : 64, G.t);
-    text(show.name, PX + 92, y + 17, 21, '#2b1c08', 'left', 900);
+    panel(PX + 12, y, PW - 24, 56, show.side === 'ally' ? '#eaf7ee' : '#fdecea', show.side === 'ally' ? '#0e7c5b' : '#b3261e');
+    drawUnitFigure(c, show, PX + 46, y + 30, show.classId === 'boss' ? 72 : 56, G.t);
+    text(show.name, PX + 84, y + 14, 20, '#2b1c08', 'left', 900);
     text(`MV${show.move} RNG${E.effectiveRange(b, show)} DMG${show.dmg} SPD${show.speed}`,
-      PX + PW - 24, y + 17, 13.5, '#6d4c1a', 'right', 800);
-    text(`${show.role} · ${show.glyph} · Lv${unitLevel(b, show)} ${'★'.repeat(unitLevel(b, show))}`, PX + 92, y + 37, 14, '#6d4c1a', 'left', 800);
-    bar(PX + 92, y + 50, 168, 13, show.hp / show.maxHp, show.side === 'ally' ? '#2e9e6b' : '#e23b2e');
-    text(`HP ${show.hp}/${show.maxHp}${show.shield ? ' +' + show.shield + '🛡' : ''}`, PX + 268, y + 56.5, 14, '#2b1c08', 'left', 900);
+      PX + PW - 24, y + 14, 13, '#6d4c1a', 'right', 800);
+    text(`${show.role} · ${show.glyph} · Lv${unitLevel(b, show)} ${'★'.repeat(unitLevel(b, show))}`, PX + 84, y + 32, 13.5, '#6d4c1a', 'left', 800);
+    bar(PX + 84, y + 42, 160, 11, show.hp / show.maxHp, show.side === 'ally' ? '#2e9e6b' : '#e23b2e');
+    text(`HP ${show.hp}/${show.maxHp}${show.shield ? ' +' + show.shield + '🛡' : ''}`, PX + 252, y + 48, 13.5, '#2b1c08', 'left', 900);
   }
-  y += 78;
-  // GIANT forecast: DMG / HIT% / KO% are the second-largest element after the grid
+  y += 62;
   const giantRow = (cols) => {
     cols.forEach(([num, label, color], i) => {
       const cx = PX + 24 + i * 118 + 52;
       if (i > 0) { c.strokeStyle = 'rgba(179,38,30,0.35)'; c.lineWidth = 2;
-        c.beginPath(); c.moveTo(PX + 24 + i * 118 - 7, y + 34); c.lineTo(PX + 24 + i * 118 - 7, y + 92); c.stroke(); }
-      text(num, cx, y + 58, 46, color, 'center', 900);
-      text(label, cx, y + 88, 13, '#6d4c1a', 'center', 900);
+        c.beginPath(); c.moveTo(PX + 24 + i * 118 - 7, y + 30); c.lineTo(PX + 24 + i * 118 - 7, y + 84); c.stroke(); }
+      text(num, cx, y + 54, num.length >= 4 ? 36 : 44, color, 'center', 900);
+      text(label, cx, y + 84, 12.5, '#6d4c1a', 'center', 900);
     });
   };
-  panel(PX + 12, y, PW - 24, 166, '#fff3d6', '#e85d04');
-  c.lineWidth = 3; rr(c, PX + 12, y, PW - 24, 166, 12); c.strokeStyle = '#e85d04'; c.stroke();
+  panel(PX + 12, y, PW - 24, 148, '#fff3d6', '#e85d04');
+  c.lineWidth = 3; rr(c, PX + 12, y, PW - 24, 148, 12); c.strokeStyle = '#e85d04'; c.stroke();
   if (G.target && cur && cur.side === 'ally' && G.target.side === 'foe') {
     const t = G.target;
     if (G.mode === 'burst') {
       const victims = E.alive(b, 'foe').filter((f) => E.dist(f, t) <= 2);
-      text(`🌶 SAMBAL BURST → ${t.name}`, PX + 24, y + 17, 16, '#b3261e', 'left', 900);
+      text(`🌶 SAMBAL BURST → ${t.name}`, PX + 24, y + 16, 16, '#b3261e', 'left', 900);
       giantRow([['5', 'DMG EACH', '#b3261e'], [`${victims.length}`, 'PESTS BURN', '#e85d04'], ['100%', 'NO MISS', '#0e7c5b']]);
-      text(`spend 6 Heat → 5 dmg, every pest within 2`, PX + 24, y + 112, 15, '#6d4c1a', 'left', 800);
-      text(`Heat ${b.heat}/10 → ${b.heat - 6}/10 · rises +1 next round`, PX + 24, y + 132, 15, '#b3261e', 'left', 900);
-      text('Click target again / ENTER to unleash!', PX + 24, y + 152, 14.5, '#b3261e', 'left', 900);
+      text(`spend 6 Heat → 5 dmg, every pest within 2`, PX + 24, y + 104, 14.5, '#6d4c1a', 'left', 800);
+      text(`Heat ${b.heat}/10 → ${b.heat - 6}/10 · rises +1 next round`, PX + 24, y + 122, 14.5, '#b3261e', 'left', 900);
+      text('Click target again / ENTER to unleash!', PX + 24, y + 139, 14, '#b3261e', 'left', 900);
     } else if (G.mode === 'ability') {
       const cls = CLASSES.find((k) => k.id === cur.classId);
-      text(`★ ${cls.ability.toUpperCase()} → ${t.name} HP ${t.hp}/${t.maxHp}`, PX + 24, y + 17, 15.5, '#b3261e', 'left', 900);
-      text(cls.abilityDesc, PX + 24, y + 52, 17, '#2b1c08', 'left', 800);
+      text(`★ ${cls.ability.toUpperCase()} → ${t.name} HP ${t.hp}/${t.maxHp}`, PX + 24, y + 16, 15.5, '#b3261e', 'left', 900);
+      text(cls.abilityDesc, PX + 24, y + 48, 16.5, '#2b1c08', 'left', 800);
       const adj = E.chainAllies(b, cur);
       text(adj.length ? `🔗 ${adj.length} allies adjacent — CHAIN +${adj.length * (2 + (b.gear.has('banner') ? 1 : 0))} dmg on attacks`
-        : '🔗 Stand beside allies: CHAIN +2 dmg each.', PX + 24, y + 92, 14.5, '#e85d04', 'left', 900);
-      text(`🌶 Heat ${b.heat}/10 — rises +1 next round`, PX + 24, y + 122, 15, '#6d4c1a', 'left', 800);
-      text('Click target again / ENTER to use!', PX + 24, y + 150, 15.5, '#b3261e', 'left', 900);
+        : '🔗 Stand beside allies: CHAIN +2 dmg each.', PX + 24, y + 84, 14, '#e85d04', 'left', 900);
+      text(`🌶 Heat ${b.heat}/10 — rises +1 next round`, PX + 24, y + 110, 14.5, '#6d4c1a', 'left', 800);
+      text('Click target again / ENTER to use!', PX + 24, y + 134, 15, '#b3261e', 'left', 900);
     } else if (E.canAttack(b, cur, t)) {
       const fc = E.forecastAttack(b, cur, t);
       text(`⚔ ${cur.name} → ${t.name}  HP ${t.hp}/${t.maxHp}${t.shield ? ' +' + t.shield + '🛡' : ''}`,
-        PX + 24, y + 17, 16, '#b3261e', 'left', 900);
+        PX + 24, y + 16, 16, '#b3261e', 'left', 900);
       giantRow([[`${fc.total}`, 'DMG', '#b3261e'], [`${fc.hit}%`, 'HIT', fc.hit >= 80 ? '#0e7c5b' : '#e85d04'],
         [`${fc.koChance}%`, 'KO CHANCE', fc.kill ? '#b3261e' : '#8a7d63']]);
       const shortMath = fc.dmgMath.replace('FLANK +', 'FLANK ').replace('BACK +', 'BACK ')
         .replace('morale high +', 'morale ').replace('=+', '=').replace(/^base /, '');
       text(`${shortMath} = ${fc.total}${fc.kill ? ' → KO!' : ` → ${t.hp + t.shield - fc.total} HP left`}`,
-        PX + 24, y + 112, 13.5, '#6d4c1a', 'left', 800);
-      text(`hit: ${fc.hitMath} = ${fc.hit}%`, PX + 24, y + 132, 14.5, '#2b1c08', 'left', 800);
+        PX + 24, y + 104, 13.5, '#6d4c1a', 'left', 800);
+      text(`hit: ${fc.hitMath} = ${fc.hit}%`, PX + 24, y + 122, 14.5, '#2b1c08', 'left', 800);
       text(`miss: ${fc.missReason} (${100 - fc.hit}%) · click = ATTACK!`,
-        PX + 24, y + 152, 13.5, '#b3261e', 'left', 900);
+        PX + 24, y + 139, 13.5, '#b3261e', 'left', 900);
     } else {
-      text(`⚔ OUT OF RANGE — ${t.name} HP ${t.hp}/${t.maxHp}`, PX + 24, y + 17, 16, '#b3261e', 'left', 900);
+      text(`⚔ OUT OF RANGE — ${t.name} HP ${t.hp}/${t.maxHp}`, PX + 24, y + 16, 16, '#b3261e', 'left', 900);
       giantRow([[`${t.dmg}`, 'FOE DMG', '#b3261e'], [`${t.move}`, 'FOE MOVE', '#e85d04'], [`${E.dist(cur, t)}`, 'TILES AWAY', '#0b4f4a']]);
       text(`Your range ${E.effectiveRange(b, cur)}${E.dist(cur, t) > 1 && !E.hasLineOfSight(b, cur, t) ? ' · line blocked by stall/cart!' : ''} — move into the red dashed range.`,
-        PX + 24, y + 118, 14.5, '#6d4c1a', 'left', 800);
-      text('Blue tiles = move · red dashed = attack range.', PX + 24, y + 146, 14.5, '#b3261e', 'left', 900);
+        PX + 24, y + 110, 14, '#6d4c1a', 'left', 800);
+      text('Blue tiles = move · red dashed = attack range.', PX + 24, y + 134, 14, '#b3261e', 'left', 900);
     }
   } else if (cur && cur.side === 'ally') {
     const cls = CLASSES.find((k) => k.id === cur.classId);
     text(G.mode === 'ability' ? `★ ${cls.ability.toUpperCase()}: pick a pest` : G.mode === 'burst' ? '🌶 SAMBAL BURST: pick a pest' : `${cur.name}'S TURN — pick a move`,
-      PX + 24, y + 17, 16, '#b3261e', 'left', 900);
+      PX + 24, y + 16, 16, '#b3261e', 'left', 900);
     giantRow([[`${cur.dmg}`, 'DMG', '#b3261e'], [`${cur.move}`, 'MOVE', '#1d7fb8'], [`${E.effectiveRange(b, cur)}`, 'RANGE', '#0e7c5b']]);
     text(G.acted ? 'Action spent — move, then END TURN.' : G.moved ? 'Moved ✓ — now attack / ability / burst.' : 'Blue tiles = move · red dashed = range · click pest = forecast.',
-      PX + 24, y + 112, 14.5, '#2b1c08', 'left', 800);
-    text(`★ ${cls.ability}: ${cls.abilityDesc}`, PX + 24, y + 132, 14, '#6d4c1a', 'left', 700);
+      PX + 24, y + 104, 14, '#2b1c08', 'left', 800);
+    text(`★ ${cls.ability}: ${cls.abilityDesc}`, PX + 24, y + 122, 13.5, '#6d4c1a', 'left', 700);
     const adj = E.chainAllies(b, cur);
     text(adj.length ? `🔗 ${adj.length} allies adjacent → CHAIN +${adj.length * (2 + (b.gear.has('banner') ? 1 : 0))} dmg on hit!`
-      : '🔗 Beside allies: CHAIN BURST +2 dmg each.', PX + 24, y + 152, 14.5, '#e85d04', 'left', 900);
+      : '🔗 Beside allies: CHAIN BURST +2 dmg each.', PX + 24, y + 139, 14, '#e85d04', 'left', 900);
   } else if (cur) {
     const intent = E.foeIntent(b, cur);
-    text(`🐀 ${cur.name} is moving…`, PX + 24, y + 17, 16, '#b3261e', 'left', 900);
+    text(`🐀 ${cur.name} is moving…`, PX + 24, y + 16, 16, '#b3261e', 'left', 900);
     giantRow([[`${cur.dmg}`, 'FOE DMG', '#b3261e'], [`${cur.move}`, 'FOE MOVE', '#e85d04'], [`${foesLeft}`, 'PESTS LEFT', '#0b4f4a']]);
-    text(`Intent: ${intent.label} — bubbles show every plan.`, PX + 24, y + 118, 14.5, '#2b1c08', 'left', 800);
-    text(`🌶 Heat ${b.heat}/10 — rises +1 next round.`, PX + 24, y + 146, 14.5, '#b3261e', 'left', 900);
+    text(`Intent: ${intent.label} — bubbles show every plan.`, PX + 24, y + 110, 14, '#2b1c08', 'left', 800);
+    text(`🌶 Heat ${b.heat}/10 — rises +1 next round.`, PX + 24, y + 134, 14, '#b3261e', 'left', 900);
   }
-  y += 172;
-  // sambal heat meter
-  panel(PX + 12, y, PW - 24, 54, b.heat >= 6 ? '#ffe3d3' : '#fffaf0', '#e85d04');
-  text(`🌶 SAMBAL HEAT ${b.heat}/10`, PX + 24, y + 15, 16.5, '#b3261e', 'left', 900);
-  text(b.heat >= 6 ? 'BURST READY!' : '+1/round · burst at 6', PX + PW - 24, y + 15, 13, '#e85d04', 'right', 900);
+  y += 154;
+  panel(PX + 12, y, PW - 24, 42, b.heat >= 6 ? '#ffe3d3' : '#fffaf0', '#e85d04');
+  text(`🌶 SAMBAL HEAT ${b.heat}/10`, PX + 24, y + 12, 15.5, '#b3261e', 'left', 900);
+  text(b.heat >= 6 ? 'BURST READY!' : '+1/round · burst at 6', PX + PW - 24, y + 12, 12.5, '#e85d04', 'right', 900);
   for (let i = 0; i < 10; i++) {
-    rr(c, PX + 24 + i * 33, y + 27, 27, 19, 6);
+    rr(c, PX + 24 + i * 33, y + 22, 27, 15, 5);
     c.fillStyle = i < b.heat ? (i >= 6 ? '#e85d04' : '#f2b705') : '#e8dcc0'; c.fill();
-    if (i < b.heat) text('🌶', PX + 37.5 + i * 33, y + 37, 12.5, '#fff', 'center');
+    if (i < b.heat) text('🌶', PX + 37.5 + i * 33, y + 30, 11, '#fff', 'center');
   }
-  y += 60;
-  // morale / freshness / forces
-  text(`💪 MORALE ${b.morale}`, PX + 24, y + 9, 14.5, '#2b1c08', 'left', 900);
-  bar(PX + 130, y + 2, 96, 13, b.morale / 100, b.morale >= 80 ? '#2e9e6b' : b.morale < 35 ? '#e23b2e' : '#f2b705');
-  text(`🥬 FRESH ${b.freshness}%`, PX + 238, y + 9, 14.5, '#2b1c08', 'left', 900);
-  y += 24;
+  y += 48;
+  text(`💪 MORALE ${b.morale}`, PX + 24, y + 8, 14, '#2b1c08', 'left', 900);
+  bar(PX + 128, y + 2, 92, 12, b.morale / 100, b.morale >= 80 ? '#2e9e6b' : b.morale < 35 ? '#e23b2e' : '#f2b705');
+  text(`🥬 FRESH ${b.freshness}%`, PX + 232, y + 8, 14, '#2b1c08', 'left', 900);
+  y += 20;
   const allies = E.alive(b, 'ally').length;
   const stallsUp = b.stalls.filter((s) => s.hp > 0).length;
-  text(`🛡 Defenders ${allies}/6`, PX + 24, y + 9, 15, '#0e7c5b', 'left', 900);
-  text(`🐀 Pests ${foesLeft}/${b.map.foes.length}`, PX + 160, y + 9, 15, '#b3261e', 'left', 900);
-  text(`🏪 Stalls ${stallsUp}/${b.stalls.length}`, PX + 262, y + 9, 15, '#8a4d08', 'left', 900);
-  y += 26;
-  // combat log: every hit/miss explained, big enough to read at 768 wide
-  panel(PX + 12, y, PW - 24, BY + boardH - y - 8, '#fdf6e3');
-  text('📜 BATTLE LOG — why hits & misses happened', PX + 24, y + 14, 13, '#8a4d08', 'left', 900);
-  b.log.slice(0, 3).forEach((line, i) => {
-    text(line.length > 46 ? line.slice(0, 46) + '…' : line, PX + 24, y + 36 + i * 20, 14, '#4a3510', 'left', 650);
+  text(`🛡 Defenders ${allies}/6`, PX + 24, y + 8, 14.5, '#0e7c5b', 'left', 900);
+  text(`🐀 Pests ${foesLeft}/${b.map.foes.length}`, PX + 158, y + 8, 14.5, '#b3261e', 'left', 900);
+  text(`🏪 Stalls ${stallsUp}/${b.stalls.length}`, PX + 258, y + 8, 14.5, '#8a4d08', 'left', 900);
+  y += 24;
+  renderCampaignMiniMap(PX + 12, y, PW - 24);
+  y += 64;
+  panel(PX + 12, y, PW - 24, BY + boardH - y - 6, '#fdf6e3');
+  text('📜 BATTLE LOG — why hits & misses happened', PX + 24, y + 11, 12.5, '#8a4d08', 'left', 900);
+  b.log.slice(0, 2).forEach((line, i) => {
+    text(line.length > 46 ? line.slice(0, 46) + '…' : line, PX + 24, y + 25 + i * 15, 13.5, '#4a3510', 'left', 650);
   });
 }
 
@@ -904,7 +1010,7 @@ function renderHelp() {
   panel(240, 90, 800, 620);
   text('HOW TO DEFEND THE MARKET', 640, 132, 30, '#0b4f4a', 'center', 900);
   const lines = [
-    'TURN ORDER strip (top) shows who acts next — speed decides. ▼ marks the active unit.',
+    'TURN ORDER strip (top) + ⏭ NEXT strip (panel) forecast the next two pests and their targets.',
     'MOVE: click a blue tile. ATTACK: click a pest in red-dashed range → exact DAMAGE PREVIEW',
     '  (base + flank/back + cover + roof + CHAIN = total, hit % named) → click again to strike.',
     '🔗 CHAIN BURST: allies standing beside the attacker add +2 dmg each and +1 Heat per chain.',
@@ -1000,9 +1106,11 @@ function shotCover() {
   const stall = b.stalls[0]; if (stall) stall.hp = 13;
   G.lines = []; // preview chain arcs draw the ally links live
   spawnBurst(tileCX(5), tileCY(3), '#ff7a1a', 22);
-  // frozen feedback floaters: the previewed chain hit + the stall smash from the log
+  spawnBurst(tileCX(5), tileCY(3) - 10, '#ffd94d', 26);
+  // frozen KO juice: the previewed chain kill (14 dmg vs 13 HP) as a big banner
+  G.koBanner = { x: tileCX(5) + 58, y: tileCY(3) - 112, str: 'KO!', ttl: 999999, chain: 2, still: true };
   G.floaters = [
-    { x: tileCX(5) + 62, y: tileCY(3) - 114, str: '-14 KO!', color: '#b3261e', ttl: 999999, size: 34, still: true },
+    { x: tileCX(5) - 92, y: tileCY(3) - 112, str: '-14', color: '#b3261e', ttl: 999999, size: 34, still: true },
     { x: tileCX(3), y: tileCY(3) + 4, str: 'CHAIN ×2', color: '#e85d04', ttl: 999999, size: 21, still: true },
   ];
 }
@@ -1081,6 +1189,9 @@ window.__defense = {
       result: b && b.result ? { win: b.result.win, stars: b.result.stars } : null,
       preview: b && cur && G.target && cur.side === 'ally' && E.canAttack(b, cur, G.target)
         ? E.forecastAttack(b, cur, G.target).math : null,
+      next: b ? nextFoeForecast(b) : null,
+      koBanner: G.koBanner ? G.koBanner.str : null,
+      stars: G.stars.slice(), unlocked: G.unlocked,
     };
   },
   startMap, clickTile, endActivation, pressAbility, pressBurst, confirmAttack,

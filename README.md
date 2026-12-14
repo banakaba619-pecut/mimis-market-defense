@@ -27,8 +27,13 @@ bright Indonesian morning market from rats, crows, monkeys, boars and snakes —
   and +15% hit, sambal spill = hazard, cart = pushable blocker, spice sacks
   = +morale, drain = slow. Facing matters: flank +2, back +3.
 - **Forecast** — intent bubbles above every pest show its plan (attack whom,
-  for how much, or smash a stall). Defend maps: lose 2 stalls and you lose.
-- **Campaign** — 12 named mornings, stars, gold, 8 gear items in the shop,
+  for how much, or smash a stall), red target lines mark the threatened tile,
+  and the ⏭ NEXT strip names the next two pests in turn order and their
+  targets. Scale chips (6 classes · 12 mornings · 6 pests) sit in the top
+  HUD; a chain kill pops a big KO! banner with a particle burst.
+  Defend maps: lose 2 stalls and you lose.
+- **Campaign** — 12 named mornings with a mini-map in the battle panel
+  (stars, current morning, locked mornings), gold, 8 gear items in the shop,
   a market ledger, morale + freshness meters, 3 difficulties
   (SANTAI / NORMAL / PASAR PRO), deterministic `?seed=`, procedural WebAudio.
 
