@@ -7,7 +7,7 @@ import { sfx, setMuted, isMuted } from './audio.js';
 const cv = document.getElementById('game');
 const c = cv.getContext('2d');
 const W = 1280, H = 800;
-const BX = 16, BY = 136, TW = 86, TH = 73; // board: 10x7 tiles -> 860x511, forecast banner above
+const BX = 16, BY = 172, TW = 86, TH = 68; // board: 10x7 tiles -> 860x476, objective + forecast banners above
 const PX = 888, PW = 376; // right panel
 const params = new URLSearchParams(location.search);
 const seed = params.get('seed') || 'pasar-pagi';
@@ -150,6 +150,42 @@ function drawMarketDepth() {
       c.closePath(); c.fillStyle = cols[i % cols.length]; c.globalAlpha = 0.75; c.fill(); c.globalAlpha = 1;
     }
   }
+}
+
+// Morning weather over the board: angled sun rays from the top-right and
+// thin mist banks drifting low — atmosphere only, alpha kept subordinate
+// so grid, units and intent bubbles stay perfectly readable.
+function drawMorningWeather() {
+  const bw = GRID_W * TW, bh = GRID_H * TH;
+  c.save();
+  c.beginPath(); c.rect(BX, BY, bw, bh); c.clip();
+  // sun rays slanting down-left across the market
+  c.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 4; i++) {
+    const x0 = BX + bw * (0.52 + i * 0.17) + Math.sin(G.t / 2400 + i) * 10;
+    const grad = c.createLinearGradient(x0, BY, x0 - 190, BY + bh);
+    grad.addColorStop(0, 'rgba(255,217,77,0.20)');
+    grad.addColorStop(1, 'rgba(255,217,77,0)');
+    c.fillStyle = grad;
+    c.beginPath();
+    c.moveTo(x0, BY); c.lineTo(x0 + 64, BY);
+    c.lineTo(x0 + 64 - 190, BY + bh); c.lineTo(x0 - 190, BY + bh);
+    c.closePath(); c.fill();
+  }
+  c.globalCompositeOperation = 'source-over';
+  // thin mist banks, thicker near the top rows, drifting slowly sideways
+  for (let i = 0; i < 7; i++) {
+    const row = i % 4;
+    const drift = ((G.t / (90 + i * 17) + i * 173) % (bw + 360)) - 180;
+    const mx = BX + drift, my = BY + 26 + row * TH * 0.92 + Math.sin(G.t / 1500 + i * 2.1) * 5;
+    const mw = 150 + (i % 3) * 70;
+    const grad = c.createRadialGradient(mx, my, 8, mx, my, mw);
+    grad.addColorStop(0, `rgba(255,252,240,${0.17 - row * 0.028})`);
+    grad.addColorStop(1, 'rgba(255,252,240,0)');
+    c.fillStyle = grad;
+    c.beginPath(); c.ellipse(mx, my, mw, 21, 0, 0, Math.PI * 2); c.fill();
+  }
+  c.restore();
 }
 
 // ---------- campaign / battle flow ----------
@@ -371,6 +407,7 @@ function renderBattle() {
   header(`🌶 MIMI'S MARKET DEFENSE`, `Map ${G.mapIndex + 1}/12 · ${b.map.time}`);
   renderTurnStrip(b);
   renderForecastBanner(b);
+  renderObjectiveBanner(b);
   renderBoard(b);
   renderSidePanel(b);
   renderBottomBar(b);
@@ -392,6 +429,25 @@ function renderForecastBanner(b) {
   text(`🌶 SAMBAL HEAT ${b.heat}/10 — ${clock}`, 32, 115.5, 18, '#ffffff', 'left', 900);
   text(`🐀 ${foes} pest${foes === 1 ? '' : 's'} left · 🏪 stalls ${stallsUp}/${b.stalls.length}`,
     1248, 115.5, 16.5, '#ffe9c9', 'right', 900);
+}
+
+// Giant objective banner directly above the board — live counts, readable
+// at contact-sheet size: what must be defended and what must be routed.
+function renderObjectiveBanner(b) {
+  const foes = E.alive(b, 'foe').length;
+  const stallsUp = b.stalls.filter((s) => s.hp > 0).length;
+  const grad = c.createLinearGradient(16, 0, 1264, 0);
+  grad.addColorStop(0, '#0b4f4a'); grad.addColorStop(0.55, '#0e7c5b'); grad.addColorStop(1, '#0b4f4a');
+  rr(c, 16, 134, 1248, 34, 10); c.fillStyle = grad; c.fill();
+  c.strokeStyle = '#ffd94d'; c.lineWidth = 2.5; c.stroke();
+  const headline = b.map.objective.startsWith('Defend')
+    ? `🎯 DEFEND ${stallsUp} STALLS · ROUT ${foes} PESTS`
+    : b.map.objective.startsWith('Defeat')
+      ? `🎯 DEFEAT RAJA TIKUS · ${foes} PESTS LEFT`
+      : `🎯 ROUT ${foes} PESTS · SAVE THE MARKET`;
+  text(headline, 640, 151.5, 27, '#ffffff', 'center', 900);
+  text(`Map ${G.mapIndex + 1}/12 · ${b.map.time}`, 36, 151.5, 15, '#bfe8d8', 'left', 900);
+  text(b.map.name.toUpperCase(), 1244, 151.5, 15, '#ffd94d', 'right', 900);
 }
 
 function renderTurnStrip(b) {
@@ -507,7 +563,8 @@ function renderBoard(b) {
     }
     c.save();
     if (u.done && (!cur || u.uid !== cur.uid)) c.globalAlpha = 0.62;
-    drawUnitFigure(c, u, cx, cy, u.classId === 'boss' ? 124 : u.classId === 'boar' ? 94 : 84, G.t);
+    const pose = u.classId === 'mimi' && cur && u.uid === cur.uid && G.target ? 'attack' : null;
+    drawUnitFigure(c, u, cx, cy, u.classId === 'boss' ? 124 : u.classId === 'boar' ? 94 : 84, G.t, pose);
     c.restore();
     // facing arrow
     const fa = { E: [30, 0], W: [-30, 0], N: [0, -34], S: [0, 34] }[u.facing];
@@ -562,6 +619,7 @@ function renderBoard(b) {
     }
     drawChainArc(tileCX(cur.x), tileCY(cur.y) - 8, tileCX(G.target.x), tileCY(G.target.y) - 8, G.t, 1, 1.35);
   }
+  drawMorningWeather();
   // name labels + level stars last, so neighbours never cover them
   for (const u of sorted) {
     const cx = tileCX(u.x), cy = tileCY(u.y);
@@ -680,12 +738,7 @@ function renderSidePanel(b) {
   panel(PX, BY, PW, boardH);
   let y = BY + 8;
   const foesLeft = E.alive(b, 'foe').length;
-  rr(c, PX + 12, y, PW - 24, 38, 10); c.fillStyle = '#0b4f4a'; c.fill();
-  text('🎯 OBJECTIVE', PX + 24, y + 11, 13, '#ffd94d', 'left', 900);
-  rr(c, PX + PW - 104, y + 4, 80, 19, 9); c.fillStyle = '#b3261e'; c.fill();
-  text(`🐀 ${foesLeft} LEFT`, PX + PW - 64, y + 14, 13, '#ffffff', 'center', 900);
-  text(b.map.objective, PX + 24, y + 28, 14.5, '#ffffff', 'left', 800);
-  y += 44;
+  // objective lives in the giant banner above the board + the bottom bar
   // next-enemy forecast strip: two pests ahead in turn order, real intents
   const next = nextFoeForecast(b);
   rr(c, PX + 12, y, PW - 24, 29, 9);
@@ -699,7 +752,8 @@ function renderSidePanel(b) {
   const show = cur;
   if (show) {
     panel(PX + 12, y, PW - 24, 56, show.side === 'ally' ? '#eaf7ee' : '#fdecea', show.side === 'ally' ? '#0e7c5b' : '#b3261e');
-    drawUnitFigure(c, show, PX + 46, y + 30, show.classId === 'boss' ? 72 : 56, G.t);
+    drawUnitFigure(c, show, PX + 46, y + 30, show.classId === 'boss' ? 72 : 56, G.t,
+      show.classId === 'mimi' && G.target ? 'attack' : null);
     text(show.name, PX + 84, y + 14, 20, '#2b1c08', 'left', 900);
     text(`MV${show.move} RNG${E.effectiveRange(b, show)} DMG${show.dmg} SPD${show.speed}`,
       PX + PW - 24, y + 14, 13, '#6d4c1a', 'right', 800);

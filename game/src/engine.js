@@ -339,11 +339,11 @@ export function foeIntent(b, foe) {
   const nearest = allies.slice().sort((p, q) => dist(foe, p) - dist(foe, q))[0];
   if (canAttack(b, foe, nearest)) {
     const fc = forecastAttack(b, foe, nearest);
-    return { kind: 'attack', target: nearest, label: `⚔ ${nearest.name} ${fc.total}`, dmg: fc.total };
+    return { kind: 'attack', target: nearest, label: `⚔ ${nearest.name} -${fc.total}`, dmg: fc.total };
   }
   if (defend) {
     const stall = b.stalls.find((s) => s.hp > 0 && Math.abs(s.x - foe.x) + Math.abs(s.y - foe.y) === 1);
-    if (stall) return { kind: 'stall', stall, label: `⚔ STALL ${foe.dmg}` };
+    if (stall) return { kind: 'stall', stall, label: `⚔ STALL -${foe.dmg}` };
   }
   return { kind: 'move', target: nearest, label: `➜ ${nearest.name}` };
 }

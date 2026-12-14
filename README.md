@@ -26,11 +26,14 @@ bright Indonesian morning market from rats, crows, monkeys, boars and snakes —
 - **Terrain** — stall = cover + blocks shots, crates = cover, roof = +1 range
   and +15% hit, sambal spill = hazard, cart = pushable blocker, spice sacks
   = +morale, drain = slow. Facing matters: flank +2, back +3.
-- **Forecast** — intent bubbles above every pest show its plan (attack whom,
-  for how much, or smash a stall), red target lines mark the threatened tile,
-  and the ⏭ NEXT strip names the next two pests in turn order and their
-  targets. Scale chips (6 classes · 12 mornings · 6 pests) sit in the top
-  HUD; a chain kill pops a big KO! banner with a particle burst.
+- **Forecast** — intent bubbles above every pest show its plan with the exact
+  damage (`⚔ Mimi -6`, `⚔ STALL -5`), red target lines mark the threatened
+  tile, and the ⏭ NEXT strip names the next two pests in turn order and their
+  targets. A giant objective banner above the board counts live
+  (`DEFEND 5 STALLS · ROUT 5 PESTS`); scale chips (6 classes · 12 mornings ·
+  6 pests) sit in the top HUD; a chain kill pops a big KO! banner with a
+  particle burst; morning mist and angled sun rays drift over the market,
+  and Mimi leans in with a raised claw when previewing a chain strike.
   Defend maps: lose 2 stalls and you lose.
 - **Campaign** — 12 named mornings with a mini-map in the battle panel
   (stars, current morning, locked mornings), gold, 8 gear items in the shop,

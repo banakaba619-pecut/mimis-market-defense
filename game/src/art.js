@@ -13,7 +13,7 @@ function line(c, x1, y1, x2, y2, stroke, w) {
 }
 
 // One defender/pest figure centred at (cx, cy), s = tile size. Silhouette first.
-export function drawUnitFigure(c, unit, cx, cy, s, t = 0) {
+export function drawUnitFigure(c, unit, cx, cy, s, t = 0, pose = null) {
   const bob = Math.sin(t / 420 + cx * 0.05) * s * 0.02;
   const y = cy + bob;
   const u = s / 80; // unit scale
@@ -28,16 +28,42 @@ export function drawUnitFigure(c, unit, cx, cy, s, t = 0) {
   const skin = '#f2c49b';
   switch (unit.classId) {
     case 'mimi': { // orange tabby captain: ears, stripes, tail, scarf
-      line(c, 16 * u, 24 * u, 34 * u, 2 * u, col, 7 * u);
+      const atk = pose === 'attack';
+      if (atk) { // lean into the strike, tail up for balance
+        c.translate(0, 26 * u); c.rotate(0.17); c.translate(0, -26 * u);
+        c.beginPath(); c.moveTo(-14 * u, 24 * u);
+        c.quadraticCurveTo(-34 * u, 10 * u, -30 * u, -16 * u);
+        c.strokeStyle = col; c.lineWidth = 7 * u; c.lineCap = 'round'; c.stroke();
+        circle(c, -30 * u, -17 * u, 4.5 * u, dark);
+      } else {
+        line(c, 16 * u, 24 * u, 34 * u, 2 * u, col, 7 * u);
+      }
       circle(c, 0, 12 * u, 17 * u, col);
       tri(c, -15 * u, -14 * u, -6 * u, -30 * u, -2 * u, -12 * u, col);
       tri(c, 15 * u, -14 * u, 6 * u, -30 * u, 2 * u, -12 * u, col);
       circle(c, 0, -8 * u, 16 * u, col);
       for (const dx of [-8, 0, 8]) line(c, dx * u, -22 * u, dx * u, -15 * u, dark, 3 * u);
+      if (atk) { // determined brows slanting down toward the target
+        line(c, -11 * u, -16 * u, -3 * u, -12.5 * u, dark, 3.2 * u);
+        line(c, 11 * u, -16 * u, 3 * u, -12.5 * u, dark, 3.2 * u);
+      }
       circle(c, -6 * u, -9 * u, 2.4 * u, '#1c1c1c'); circle(c, 6 * u, -9 * u, 2.4 * u, '#1c1c1c');
       tri(c, -2.5 * u, -3 * u, 2.5 * u, -3 * u, 0, 0, '#d94f70');
       rr(c, -13 * u, 4 * u, 26 * u, 7 * u, 3 * u); c.fillStyle = '#0e7c5b'; c.fill();
       circle(c, 0, 16 * u, 4 * u, '#ffd94d');
+      if (atk) { // raised claw arm, paw open, claw arcs flashing
+        line(c, 12 * u, 10 * u, 30 * u, -14 * u, col, 8 * u);
+        circle(c, 32 * u, -17 * u, 8 * u, col);
+        circle(c, 32 * u, -17 * u, 4.5 * u, '#f7c8d0');
+        for (const a of [-0.9, -0.35, 0.2]) {
+          c.beginPath();
+          c.arc(32 * u, -17 * u, 15 * u, a - 0.42, a + 0.42);
+          c.strokeStyle = '#ffffff'; c.lineWidth = 3 * u; c.lineCap = 'round'; c.stroke();
+        }
+        for (const [dx, dy] of [[38, -26], [41, -16], [38, -6]]) {
+          tri(c, dx * u, dy * u, (dx + 7) * u, (dy + 2) * u, dx * u, (dy + 5) * u, '#fff8e6');
+        }
+      }
       break;
     }
     case 'sari': { // chili thrower: red headscarf, chili in hand, basket of chilies
